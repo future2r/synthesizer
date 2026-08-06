@@ -36,5 +36,18 @@
 			"vscjava.vscode-java-pack",
 			"redhat.vscode-xml"
 		]
+	},
+	"launch": {
+		"configurations": [
+			{
+				"name": "Synthesizer",
+				"type": "java",
+				"request": "launch",
+				"cwd": "${workspaceFolder}",
+				"projectName": "synthesizer",
+				"vmArgs": "--enable-native-access=javafx.graphics",
+				"mainClass": "name.ulbricht.synthesizer/name.ulbricht.synthesizer.SynthesizerApplication"
+			}
+		]
 	}
 }

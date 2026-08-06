@@ -13,16 +13,17 @@
 
         <maven-wrapper-plugin.version>3.3.4</maven-wrapper-plugin.version>
         <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
-        <maven-resources-plugin.version>3.4.0</maven-resources-plugin.version>
+        <maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
         <maven-compiler-plugin.version>3.15.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.5</maven-surefire-plugin.version>
-        <maven-jar-plugin.version>3.5.0</maven-jar-plugin.version>
-        <maven-dependency-plugin.version>3.10.0</maven-dependency-plugin.version>
+        <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
+        <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
         <versions-maven-plugin.version>2.21.0</versions-maven-plugin.version>
 
-        <javafx.version>25.0.2</javafx.version>
+        <javafx.version>25.0.4</javafx.version>
+        <javafx.platform>win</javafx.platform>
 
-        <junit.version>6.0.3</junit.version>
+        <junit.version>6.1.2</junit.version>
     </properties>
 
     <dependencyManagement>
@@ -116,7 +117,8 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>${maven-surefire-plugin.version}</version>
                     <configuration>
-                        <!-- Loading a view class pulls in the JavaFX native library, which warns unless
+                        <!-- Loading a view class pulls in the JavaFX native library, which warns
+                        unless
                              the access is granted, just as it is for running the application -->
                         <argLine>--enable-native-access=javafx.graphics</argLine>
                     </configuration>
