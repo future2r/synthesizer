@@ -1,0 +1,47 @@
+.settings-pane {
+    -fx-padding: 12px;
+    -fx-hgap: 24px;
+    -fx-vgap: 12px;
+}
+
+.setting {
+    -fx-spacing: 4px;
+}
+
+.setting > .slider {
+    -fx-pref-width: 160px;
+}
+
+.keyboard {
+    -fx-background-color: #202020;
+}
+
+.key {
+    -fx-font-size: 9px;
+    -fx-padding: 0 2px 4px 2px;
+    -fx-border-width: 1px;
+    -fx-background-radius: 0 0 3px 3px;
+    -fx-border-radius: 0 0 3px 3px;
+}
+
+.key.white {
+    -fx-background-color: linear-gradient(to bottom, #ffffff 0%, #ededed 100%);
+    -fx-border-color: #909090;
+    -fx-text-fill: #707070;
+}
+
+.key.white:active {
+    -fx-background-color: linear-gradient(to bottom, #cfe0f5 0%, #9dc0e8 100%);
+    -fx-text-fill: #204060;
+}
+
+.key.black {
+    -fx-background-color: linear-gradient(to bottom, #383838 0%, #101010 100%);
+    -fx-border-color: #000000;
+    -fx-text-fill: #a8a8a8;
+}
+
+.key.black:active {
+    -fx-background-color: linear-gradient(to bottom, #4d6f95 0%, #27496e 100%);
+    -fx-text-fill: #dce8f4;
+}

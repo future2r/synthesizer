@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import java.net.URL?>
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.ChoiceBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Slider?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.VBox?>
+<?import name.ulbricht.synthesizer.view.KeyboardView?>
+<?import name.ulbricht.synthesizer.view.MainViewModel?>
+
+<BorderPane xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
+    fx:id="rootPane" fx:controller="name.ulbricht.synthesizer.view.MainViewController"
+    prefWidth="1280" prefHeight="640">
+
+    <stylesheets>
+        <URL value="@MainView.css" />
+    </stylesheets>
+
+    <fx:define>
+        <MainViewModel fx:id="viewModel" />
+    </fx:define>
+
+    <top>
+
+        <!-- Further settings are appended here. A flow pane is used rather than a fixed grid,
+             because it wraps into another row once the settings no longer fit side by side. -->
+        <FlowPane fx:id="settingsPane" styleClass="settings-pane" rowValignment="BOTTOM">
+
+            <VBox styleClass="setting">
+                <Label fx:id="instrumentLabel" text="%settings.instrument" mnemonicParsing="true" />
+                <ChoiceBox fx:id="instrumentChoiceBox" items="${viewModel.instruments}"
+                    maxWidth="Infinity" />
+            </VBox>
+
+            <VBox styleClass="setting">
+                <Label fx:id="volumeLabel" text="%settings.volume" mnemonicParsing="true" />
+                <Slider fx:id="volumeSlider" min="0" max="1" majorTickUnit="0.25" minorTickCount="0"
+                    showTickMarks="true" showTickLabels="true" />
+            </VBox>
+
+            <VBox styleClass="setting">
+                <Label fx:id="balanceLabel" text="%settings.balance" mnemonicParsing="true" />
+                <Slider fx:id="balanceSlider" min="-1" max="1" majorTickUnit="1" minorTickCount="0"
+                    showTickMarks="true" showTickLabels="true" />
+            </VBox>
+
+            <VBox styleClass="setting">
+                <Label fx:id="concertPitchLabel" text="%settings.concertPitch" mnemonicParsing="true" />
+                <ChoiceBox fx:id="concertPitchChoiceBox" items="${viewModel.concertPitches}"
+                    maxWidth="Infinity" />
+            </VBox>
+
+            <VBox styleClass="setting">
+                <CheckBox fx:id="showKeyLabelsCheckBox" text="%settings.showKeyLabels"
+                    mnemonicParsing="true" />
+            </VBox>
+
+        </FlowPane>
+
+    </top>
+
+    <bottom>
+
+        <KeyboardView fx:id="keyboardView" showLabels="${viewModel.showKeyLabels}" />
+
+    </bottom>
+
+</BorderPane>
