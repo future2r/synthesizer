@@ -3,11 +3,13 @@ package name.ulbricht.synthesizer.view;
 import java.text.NumberFormat;
 import java.util.function.Function;
 
+import javafx.animation.AnimationTimer;
 import javafx.fxml.FXML;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
+import javafx.scene.control.TabPane;
 import javafx.util.StringConverter;
 import name.ulbricht.synthesizer.Messages;
 import name.ulbricht.synthesizer.audio.ConcertPitch;
@@ -46,7 +48,29 @@ public final class MainViewController {
     private CheckBox showKeyLabelsCheckBox;
 
     @FXML
+    private TabPane viewTabPane;
+    @FXML
+    private SpectrumView spectrumView;
+    @FXML
+    private ScopeView scopeView;
+    @FXML
+    private InstrumentView instrumentView;
+
+    @FXML
     private KeyboardView keyboardView;
+
+    /// Redraws the visible view once per pulse of the scene.
+    ///
+    /// An animation timer rather than a timer of its own, because it runs on the user interface thread
+    /// in step with the frames the scene is drawn in. The other direction, having the audio thread push
+    /// its data, would mean allocating in the render loop and could stall it.
+    private final AnimationTimer redrawTimer = new AnimationTimer() {
+
+        @Override
+        public void handle(final long now) {
+            redrawVisibleView();
+        }
+    };
 
     /// Creates a new instance of the main view controller.
     public MainViewController() {
@@ -89,12 +113,36 @@ public final class MainViewController {
 
         this.keyboardView.setOnNoteOn(this.viewModel::noteOn);
         this.keyboardView.setOnNoteOff(this.viewModel::noteOff);
+
+        this.spectrumView.setViewModel(this.viewModel);
+        this.scopeView.setViewModel(this.viewModel);
+
+        // The instrument sheet shows no movement, so it is drawn when its subject changes rather than
+        // once per frame
+        this.instrumentView.setInstrument(this.viewModel.getInstrument());
+        this.viewModel.instrumentProperty().addListener((_, _, newValue) -> this.instrumentView
+                .setInstrument(newValue));
+
+        this.redrawTimer.start();
     }
 
     /// Stops all sound and releases the audio output.
     public void close() {
+        this.redrawTimer.stop();
+
         this.keyboardView.releaseAllNotes();
         this.viewModel.close();
+    }
+
+    /// Redraws the view of the selected card, and only that one.
+    private void redrawVisibleView() {
+        final var selected = this.viewTabPane.getSelectionModel().getSelectedItem();
+        if (selected == null)
+            return;
+
+        // The instrument sheet does not belong here, it redraws on a change of the instrument
+        if (selected.getContent() instanceof CanvasView view && view != this.instrumentView)
+            view.refresh();
     }
 
     /// Creates a converter that shows an item under its localized name.

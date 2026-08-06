@@ -115,6 +115,11 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>${maven-surefire-plugin.version}</version>
+                    <configuration>
+                        <!-- Loading a view class pulls in the JavaFX native library, which warns unless
+                             the access is granted, just as it is for running the application -->
+                        <argLine>--enable-native-access=javafx.graphics</argLine>
+                    </configuration>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

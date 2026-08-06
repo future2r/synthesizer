@@ -37,7 +37,7 @@ public final class Synthesizer implements AutoCloseable {
     private static final int LINE_BLOCKS = 4;
 
     /// Number of notes that can sound at the same time.
-    private static final int MAX_VOICES = 16;
+    public static final int MAX_VOICES = 16;
 
     /// Time in seconds a parameter needs to cover about 63 percent of the way to its target value.
     private static final double SMOOTHING_TIME = 0.020;
@@ -62,6 +62,9 @@ public final class Synthesizer implements AutoCloseable {
 
     private final NoteQueue noteQueue = new NoteQueue();
 
+    private final WaveformBuffer waveform = new WaveformBuffer();
+    private final SpectrumSnapshot spectrum = new SpectrumSnapshot();
+
     // Target values, written by the caller and read by the render thread
     private volatile Instrument targetInstrument = AdditiveInstrument.SINE;
     private volatile double targetBalance;
@@ -85,6 +88,16 @@ public final class Synthesizer implements AutoCloseable {
         for (var index = 0; index < this.voices.length; index++) {
             this.voices[index] = new Voice();
         }
+    }
+
+    /// {@return the buffer holding the most recently rendered samples}
+    public WaveformBuffer getWaveform() {
+        return this.waveform;
+    }
+
+    /// {@return the partials that currently sound}
+    public SpectrumSnapshot getSpectrum() {
+        return this.spectrum;
     }
 
     /// Opens the audio output and starts rendering.
@@ -216,6 +229,9 @@ public final class Synthesizer implements AutoCloseable {
             final var leftValue = clamp(sample * Math.cos(angle));
             final var rightValue = clamp(sample * Math.sin(angle));
 
+            // Recorded after the limiter, so that the display shows what really leaves the synthesizer
+            this.waveform.write((float) leftValue, (float) rightValue);
+
             final var left = (short) (leftValue * SAMPLE_SCALE);
             final var right = (short) (rightValue * SAMPLE_SCALE);
 
@@ -224,6 +240,28 @@ public final class Synthesizer implements AutoCloseable {
             block[index++] = (byte) right;
             block[index++] = (byte) (right >> 8);
         }
+
+        // One barrier per block makes the whole block visible to the display at once
+        this.waveform.publish();
+        publishSpectrum();
+    }
+
+    /// Hands the partials of all sounding voices over to the display.
+    ///
+    /// Runs once per block, so its 384 iterations at worst fall on 256 frames.
+    private void publishSpectrum() {
+        this.spectrum.begin();
+
+        for (final var voice : this.voices) {
+            for (var partial = 0; partial < voice.getPartialCount(); partial++) {
+                // Without the master volume and the balance: the spectrum shows the timbre, and turning
+                // the volume down should not scale the whole picture
+                this.spectrum.add(voice.getNote(), voice.getPartialFrequency(partial),
+                        voice.getPartialLevel(partial));
+            }
+        }
+
+        this.spectrum.publish();
     }
 
     /// Applies all note events that have arrived since the last block.

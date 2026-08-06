@@ -126,6 +126,32 @@ public final class Voice {
         return this.age;
     }
 
+    /// {@return the number of partials this voice currently sounds}
+    ///
+    /// Fewer than the instrument defines if some of them would have reached beyond half the sample rate.
+    public int getPartialCount() {
+        return this.partialCount;
+    }
+
+    /// Returns the frequency of one partial.
+    ///
+    /// Derived from the phase increment rather than kept in a field of its own, because that is the same
+    /// value in a different unit.
+    ///
+    /// @param partial the number of the partial, from 0 to [#getPartialCount()]
+    /// @return the frequency in Hertz
+    public double getPartialFrequency(final int partial) {
+        return this.phaseIncrements[partial] * Synthesizer.SAMPLE_RATE / FULL_PERIOD;
+    }
+
+    /// Returns the amplitude of one partial including the amplitude of the note it belongs to.
+    ///
+    /// @param partial the number of the partial, from 0 to [#getPartialCount()]
+    /// @return the amplitude from 0 to 1
+    public double getPartialLevel(final int partial) {
+        return this.levels[partial] * this.level;
+    }
+
     /// {@return how loud this voice currently is, from 0 for silence to 1 for full scale}
     ///
     /// Used to decide which voice to take away when a note has to be played and none is free. The

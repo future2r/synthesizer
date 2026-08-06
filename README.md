@@ -7,14 +7,15 @@ This is an application exploring polyphonic sound synthesis:
 * Java Platform
 * JavaFX GUI Framework with FXML and the MVVM pattern
 
-The lower part of the window shows the full keyboard of a piano, the upper part holds the settings.
-Notes are played with the mouse or, on a device that supports it, with several fingers at once. The
-sound is not played from files: the application renders every note itself and continuously feeds
-small blocks of samples to the audio system.
+The lower part of the window shows the full keyboard of a piano, the upper part holds the settings, and
+between them the sound can be watched. Notes are played with the mouse or, on a device that supports
+it, with several fingers at once. The sound is not played from files: the application renders every
+note itself and continuously feeds small blocks of samples to the audio system.
 
 **Current state:** all 88 keys can be played, up to 16 notes sound at the same time. Fourteen
 instruments are available, from an organ over a piano to a church bell. Instrument, volume, balance,
-concert pitch and the key labels can be set.
+concert pitch and the key labels can be set. Three views show the partials that sound, the waveform
+that leaves the synthesizer, and what the selected instrument is made of.
 
 ## Prerequisites
 
@@ -82,6 +83,7 @@ or directly:
 | Balance | Fully left to fully right, snaps to the center |
 | Concert pitch | Frequency of A4 from 415 Hz to 443 Hz |
 | Show key labels | Writes the name of the note on every key |
+| Partials / Waveform / Instrument | Switches between the three views of the sound |
 
 Instrument and concert pitch apply to the notes played from then on. Notes that are already sounding
 keep the sound and the frequency they started with, just as a string that is already vibrating does
@@ -118,6 +120,67 @@ because a drag would otherwise stay with the key it started on and could never r
 Every finger is followed by the identifier of its touch point, so several fingers hold several notes.
 The touch events are consumed, because a device that reports touches also derives mouse events from
 them, and an unconsumed touch would play its note twice.
+
+## Watching the Sound
+
+Three views share a tab pane between the settings and the keyboard. Only the view of the selected tab
+is redrawn, so a further one costs nothing while nobody looks at it.
+
+**Partials** shows every partial that currently sounds as a line at its own frequency. The picture is
+not computed from the output but read from the synthesizer, which knows the frequency and the level of
+every partial exactly. A transform of the output could not show the same thing: at 48 kHz a 2048 point
+transform has bins 23.4 Hz apart, while the partials of the lowest key are 27.5 Hz apart, so they
+cannot be told apart. Bins fine enough for that need a window of 170 ms, and the sixteenth partial of
+a piano has a decay time of 78 ms - it is gone before the window is full. The time-frequency trade-off
+lands exactly on the parameter the instruments are built around.
+
+The other side of that coin: a picture drawn from the model cannot show aliasing, because the model has
+no partial above half the sample rate. Only a transform of the output could, and that is what it would
+be needed for if the instruments ever stopped being sums of sines.
+
+Both scales are logarithmic. Frequency, because every octave should take the same space - linear would
+push the lowest five octaves into the leftmost tenth of the width. Level, because a partial at an
+amplitude of 0.05 would otherwise be a pixel above the axis. The second one has a side effect that
+turns out to be the real gain: an exponential decay becomes an even slide, so a decay time can be read
+straight off the picture. The hue of a partial follows its pitch class, so all octaves of one note share
+a color and the partials of a chord stay apart.
+
+**Waveform** shows the samples that were written to the audio output, taken after the limiter, so the
+amplitude ramps, the panning and a clipped chord are all visible. Ported from the same view in the
+project `sound`, whose reasoning applies unchanged: the picture is **triggered** on a rising zero
+crossing of the sum of both channels, refined between the two samples enclosing it, and each pixel
+column shows the minimum and the maximum of the signal across it, sampled at fractional positions that
+keep their distance to the trigger. Without the trigger the curve would jump across the area with every
+frame, because the frame rate is not synchronized with the sound.
+
+**Instrument** needs no audio at all - everything in it follows from the partials of the selected
+instrument. The upper panel is one bar per partial over its ratio to the fundamental, the lower one a
+curve per partial showing how its amplitude falls over time. On a scale of decibels an exponential decay
+is a straight line, so a rule like `5 s / n^1.5` shows up as a fan and a partial that does not fade as a
+horizontal line. That is the whole difference between an organ and a piano in one picture, which makes
+this the view to tune the numbers in.
+
+### Getting the Data out of the Render Loop
+
+Two mechanisms, because there are two kinds of data, and neither may block the audio thread.
+
+`WaveformBuffer` carries a stream of samples. The writer appends without any memory barrier and makes
+the whole block visible with a single volatile write at the end, so the cost in the render loop is one
+store per block instead of one per sample. Its 4096 frames per channel are enough here although the
+keyboard reaches an octave lower than in `sound`: at the lowest concert pitch A0 sits at 25.9 Hz, so a
+full period of look-back is 1855 frames, plus a 20 ms window of 960 frames.
+
+`SpectrumSnapshot` carries a picture of a state rather than a stream, and that changes what it takes. A
+single buffer would tear, because the writer overwrites the same places every block and the display
+would read the frequency of one partial together with the level of another. Three buffers in turn solve
+it: the writer fills one, publishes it with a single volatile write and moves on, so the buffer just
+published is not touched for two more blocks. Reading the fields of the voices directly from the user
+interface thread would be a data race instead, because access to a `double` is not guaranteed atomic
+without `volatile`.
+
+An `AnimationTimer` drives the redraw. It runs on the user interface thread in step with the frames the
+scene is drawn in, so no timer of its own is needed. The other direction, having the audio thread push
+its data with `Platform.runLater`, would mean allocating in the render loop and could stall it.
 
 ## How the Sound is Generated
 
@@ -223,6 +286,8 @@ The project is organized as a single-module Maven project:
     * `Synthesizer` - Owns the output line, the render thread and the voices
     * `Voice` - Produces the sound of one note as the sum of its partials
     * `NoteQueue` - Lock-free ring buffer handing the note events to the render thread
+    * `WaveformBuffer` - Lock-free ring buffer handing the rendered samples to the display
+    * `SpectrumSnapshot` - Three buffers in turn handing the sounding partials to the display
     * `Instrument` - What an instrument is made of, `AdditiveInstrument` holds all of them
     * `Partial` - One sine of an instrument: ratio, amplitude and decay time
     * `Envelope` - The rise and fall of the amplitude of a whole note
@@ -236,6 +301,10 @@ The project is organized as a single-module Maven project:
       into notes of the right frequency
     * `KeyboardView` - The 88 keys, their layout and the handling of mouse and touch
     * `KeyView` - One key
+    * `CanvasView` - Base of the views drawing on a canvas, including the scale of decibels
+    * `SpectrumView` - Every sounding partial as a line at its own frequency
+    * `ScopeView` - The waveform of both channels, triggered so it stands still
+    * `InstrumentView` - Amplitudes and decay curves of the selected instrument
 * `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations
 
 The build produces the application JAR in `target/lib` and copies the runtime dependencies next to

@@ -5,11 +5,16 @@
 <?import javafx.scene.control.ChoiceBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Slider?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.VBox?>
+<?import name.ulbricht.synthesizer.view.InstrumentView?>
 <?import name.ulbricht.synthesizer.view.KeyboardView?>
 <?import name.ulbricht.synthesizer.view.MainViewModel?>
+<?import name.ulbricht.synthesizer.view.ScopeView?>
+<?import name.ulbricht.synthesizer.view.SpectrumView?>
 
 <BorderPane xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1"
     fx:id="rootPane" fx:controller="name.ulbricht.synthesizer.view.MainViewController"
@@ -61,6 +66,32 @@
         </FlowPane>
 
     </top>
+
+    <center>
+
+        <!-- One card per view. Only the visible one is redrawn, so a further view costs nothing
+             while it is not being looked at. -->
+        <TabPane fx:id="viewTabPane" tabClosingPolicy="UNAVAILABLE" minHeight="140">
+            <tabs>
+                <Tab text="%view.spectrum">
+                    <content>
+                        <SpectrumView fx:id="spectrumView" />
+                    </content>
+                </Tab>
+                <Tab text="%view.scope">
+                    <content>
+                        <ScopeView fx:id="scopeView" />
+                    </content>
+                </Tab>
+                <Tab text="%view.instrument">
+                    <content>
+                        <InstrumentView fx:id="instrumentView" />
+                    </content>
+                </Tab>
+            </tabs>
+        </TabPane>
+
+    </center>
 
     <bottom>
 

@@ -12,6 +12,11 @@
     -fx-pref-width: 160px;
 }
 
+/* The canvas is cleared rather than filled, so the background comes from here */
+.canvas-view {
+    -fx-background-color: #fbfbfb;
+}
+
 .keyboard {
     -fx-background-color: #202020;
 }
