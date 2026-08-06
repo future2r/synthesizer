@@ -1,9 +1,10 @@
 package name.ulbricht.synthesizer.audio;
 
-/// Produces the sound of one note.
+/// Produces the sound of one note as the sum of its partials.
 ///
 /// A voice is never created or discarded while the synthesizer runs. It is taken from a fixed pool,
-/// plays a note and returns to the pool, so that the render loop does not allocate.
+/// plays a note and returns to the pool. Its arrays belong to the voice and are filled at note on,
+/// never allocated, so that the render loop does not allocate either.
 ///
 /// The amplitude is not switched on and off but ramped. Starting a note at full amplitude would place
 /// a step into the signal, and a step is heard as a click regardless of how short the note is.
@@ -12,17 +13,26 @@ public final class Voice {
     /// Note number of a voice that is not in use.
     public static final int FREE = -1;
 
-    /// Time in seconds the amplitude needs to rise to full scale.
-    private static final double ATTACK_TIME = 0.005;
+    /// Largest number of partials a voice can render.
+    ///
+    /// The richest instrument currently has 20. The few spare slots keep a somewhat richer one from
+    /// requiring this number to be touched again. Partials beyond it are silently left out, which is
+    /// why a test guards that no instrument exceeds it.
+    public static final int MAX_PARTIALS = 24;
 
-    /// Time in seconds the amplitude needs to fall back to silence.
-    private static final double RELEASE_TIME = 0.060;
+    /// Amplitude below which a sound is quieter than a 16 bit sample can represent.
+    ///
+    /// A partial that has fallen below this contributes nothing that could reach the output, so a note
+    /// whose partials have all passed it is over, whether the key is still held or not.
+    private static final double SILENCE = 1.0 / 32768;
 
-    /// Amplitude the voice gains per frame while the note starts.
-    private static final double ATTACK_STEP = 1 / (ATTACK_TIME * Synthesizer.SAMPLE_RATE);
+    /// Factor turning a decay time into the fraction of amplitude lost per frame.
+    ///
+    /// A decay time is the time until a partial has fallen by 60 decibels, which is a factor of 1000.
+    private static final double DECAY_EXPONENT = Math.log(1000);
 
-    /// Amplitude the voice loses per frame while the note fades out.
-    private static final double RELEASE_STEP = 1 / (RELEASE_TIME * Synthesizer.SAMPLE_RATE);
+    /// One full period of the phase.
+    private static final double FULL_PERIOD = 2 * Math.PI;
 
     /// The stages the amplitude of a voice passes through.
     private enum Stage {
@@ -33,33 +43,63 @@ public final class Voice {
         /// The amplitude is rising after the note was started.
         ATTACK,
 
-        /// The amplitude has reached full scale and stays there.
-        SUSTAIN,
+        /// The amplitude has reached full scale and stays there while the partials fade at their own pace.
+        HELD,
 
         /// The amplitude is falling after the note was released.
         RELEASE
     }
 
+    // One entry per partial of the note being played. Only the first partialCount entries are in use.
+    private final double[] phases = new double[MAX_PARTIALS];
+    private final double[] phaseIncrements = new double[MAX_PARTIALS];
+    private final double[] levels = new double[MAX_PARTIALS];
+    private final double[] decayCoefficients = new double[MAX_PARTIALS];
+    private int partialCount;
+
     private int note = FREE;
-    private double phaseIncrement;
-    private double phase;
     private double level;
+    private double loudness;
+    private double attackStep;
+    private double releaseStep;
     private Stage stage = Stage.IDLE;
     private long age;
 
     /// Starts a note on this voice.
     ///
-    /// The phase is deliberately not reset. A voice that is taken away from a sounding note still
-    /// carries an amplitude, and jumping back to the start of the period would be a step in the
-    /// signal. Continuing the phase keeps the signal itself continuous.
-    ///
-    /// @param note      the MIDI note number
-    /// @param frequency the frequency in Hertz
-    /// @param age       the number of notes started before this one
-    public void start(final int note, final double frequency, final long age) {
+    /// @param note       the MIDI note number
+    /// @param frequency  the frequency of the fundamental in Hertz
+    /// @param instrument the instrument that shapes the sound
+    /// @param age        the number of notes started before this one
+    public void start(final int note, final double frequency, final Instrument instrument, final long age) {
         this.note = note;
-        this.phaseIncrement = 2 * Math.PI * frequency / Synthesizer.SAMPLE_RATE;
         this.age = age;
+
+        final var envelope = instrument.getEnvelope();
+        this.attackStep = 1 / (envelope.attackTime() * Synthesizer.SAMPLE_RATE);
+        this.releaseStep = 1 / (envelope.releaseTime() * Synthesizer.SAMPLE_RATE);
+
+        final var partials = instrument.getPartials();
+        this.partialCount = 0;
+
+        for (var index = 0; index < partials.size() && this.partialCount < MAX_PARTIALS; index++) {
+            final var partial = partials.get(index);
+            final var partialFrequency = frequency * partial.ratio();
+
+            // A partial at or above half the sample rate cannot be represented. Rendering it anyway
+            // would not produce a tone too high to hear but a wrong one, folded back down into the
+            // audible range. Leaving it out is what keeps the upper octaves clean.
+            if (partialFrequency >= Synthesizer.SAMPLE_RATE / 2)
+                continue;
+
+            this.phases[this.partialCount] = 0;
+            this.phaseIncrements[this.partialCount] = FULL_PERIOD * partialFrequency / Synthesizer.SAMPLE_RATE;
+            this.levels[this.partialCount] = partial.amplitude();
+            this.decayCoefficients[this.partialCount] = toDecayCoefficient(partial.decayTime());
+
+            this.partialCount++;
+        }
+
         this.stage = Stage.ATTACK;
     }
 
@@ -86,44 +126,86 @@ public final class Voice {
         return this.age;
     }
 
+    /// {@return how loud this voice currently is, from 0 for silence to 1 for full scale}
+    ///
+    /// Used to decide which voice to take away when a note has to be played and none is free. The
+    /// stage alone would not tell: a piano note that has almost died is still being held.
+    public double getLoudness() {
+        return this.loudness;
+    }
+
     /// Renders the next sample and advances the voice by one frame.
     ///
     /// Runs on the audio thread for every frame and for every voice, whether it sounds or not.
     ///
-    /// @param instrument the instrument that shapes the wave
     /// @return the sample value from -1 to 1
-    public double render(final Instrument instrument) {
+    public double render() {
         switch (this.stage) {
             case IDLE -> {
                 return 0;
             }
             case ATTACK -> {
-                this.level += ATTACK_STEP;
+                this.level += this.attackStep;
                 if (this.level >= 1) {
                     this.level = 1;
-                    this.stage = Stage.SUSTAIN;
+                    this.stage = Stage.HELD;
                 }
             }
-            case SUSTAIN -> {
-                // The amplitude stays where it is
+            case HELD -> {
+                // The amplitude of the note stays where it is, its partials fade on their own
             }
             case RELEASE -> {
-                this.level -= RELEASE_STEP;
+                this.level -= this.releaseStep;
                 if (this.level <= 0) {
-                    this.level = 0;
-                    this.stage = Stage.IDLE;
-                    this.note = FREE;
+                    free();
                     return 0;
                 }
             }
         }
 
-        final var value = instrument.sample(this.phase) * this.level;
+        var value = 0d;
+        var loudestPartial = 0d;
 
-        this.phase += this.phaseIncrement;
-        if (this.phase >= 2 * Math.PI)
-            this.phase -= 2 * Math.PI;
+        for (var partial = 0; partial < this.partialCount; partial++) {
+            value += SineTable.sample(this.phases[partial]) * this.levels[partial];
 
-        return value;
+            this.levels[partial] -= this.levels[partial] * this.decayCoefficients[partial];
+            loudestPartial = Math.max(loudestPartial, this.levels[partial]);
+
+            this.phases[partial] += this.phaseIncrements[partial];
+            if (this.phases[partial] >= FULL_PERIOD)
+                this.phases[partial] -= FULL_PERIOD;
+        }
+
+        final var sample = value * this.level;
+        this.loudness = loudestPartial * this.level;
+
+        // A note whose partials have all died gives its voice back even while the key is still held.
+        // Without this a held piano chord would occupy every voice long after it fell silent.
+        if (loudestPartial < SILENCE)
+            free();
+
+        return sample;
+    }
+
+    /// Returns the voice to the pool.
+    private void free() {
+        this.note = FREE;
+        this.stage = Stage.IDLE;
+        this.level = 0;
+        this.loudness = 0;
+        this.partialCount = 0;
+    }
+
+    /// Returns the fraction of amplitude a partial loses per frame.
+    ///
+    /// @param decayTime the time in seconds until the partial has fallen by 60 decibels, or 0 if it
+    ///                  does not fade
+    /// @return the fraction per frame, 0 if the partial does not fade
+    private static double toDecayCoefficient(final double decayTime) {
+        if (decayTime <= 0)
+            return 0;
+
+        return 1 - Math.exp(-DECAY_EXPONENT / (decayTime * Synthesizer.SAMPLE_RATE));
     }
 }

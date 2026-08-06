@@ -12,8 +12,9 @@ Notes are played with the mouse or, on a device that supports it, with several f
 sound is not played from files: the application renders every note itself and continuously feeds
 small blocks of samples to the audio system.
 
-**Current state:** all 88 keys can be played, up to 16 notes sound at the same time. The only
-instrument is a pure sine. Instrument, volume, balance, concert pitch and the key labels can be set.
+**Current state:** all 88 keys can be played, up to 16 notes sound at the same time. Fourteen
+instruments are available, from an organ over a piano to a church bell. Instrument, volume, balance,
+concert pitch and the key labels can be set.
 
 ## Prerequisites
 
@@ -76,15 +77,15 @@ or directly:
 | Click a key | Plays its note until the button is released |
 | Drag across the keyboard | Glissando, the note follows the key under the pointer |
 | Touch with several fingers | Plays a chord, every finger holds its own note |
-| Instrument | Selects the waveform, currently a sine only |
+| Instrument | Selects one of fourteen instruments |
 | Volume | 0 % to 100 % |
 | Balance | Fully left to fully right, snaps to the center |
 | Concert pitch | Frequency of A4 from 415 Hz to 443 Hz |
 | Show key labels | Writes the name of the note on every key |
 
-The concert pitch applies to the notes played from then on. Notes that are already sounding keep the
-frequency they started with, just as a string that is already vibrating does not change when the
-instrument is retuned.
+Instrument and concert pitch apply to the notes played from then on. Notes that are already sounding
+keep the sound and the frequency they started with, just as a string that is already vibrating does
+not change when the instrument is retuned.
 
 The key labels disappear on their own once the window gets too narrow for them to be readable. The
 black keys are much narrower than the white ones, so their labels need a considerably wider window.
@@ -141,36 +142,72 @@ A few properties of the implementation are load-bearing:
 * Volume and balance are interpolated per sample, not per block. Applying a new value once per block
   would produce a step every 256 samples, audible as a rasping artifact. A one-pole filter with a
   time constant of 20 ms smooths the change instead.
-* The phase of a voice is a field and continues across block boundaries. A note is one continuous
-  signal, not a sequence of independent buffers - the block is only a transport window.
+* The phase of a partial is a field of its voice and continues across block boundaries. A note is one
+  continuous signal, not a sequence of independent buffers - the block is only a transport window.
+
+### Instruments
+
+Every instrument is a sum of sines. That is not a simplification but the general case: any periodic
+sound is such a sum, so a list of partials with their frequency ratios, amplitudes and decay times
+covers an organ as well as a bell. Adding an instrument means adding numbers, not code.
+
+Three properties of a partial carry the whole difference between the instruments:
+
+* **The ratio to the fundamental.** Whole numbers make a string or a pipe. The partials of a struck
+  bar or of a bell are no multiple of their fundamental, and it is exactly that which makes them sound
+  like metal. The partial of a church bell at 1.2 is a minor third above its fundamental and is the
+  reason a bell sounds minor although nobody played a chord.
+* **The amplitude**, which decides how bright the instrument is. A clarinet is a pipe closed at one
+  end and therefore carries the odd harmonics only, which is the whole of its hollow tone.
+* **The decay time**, the time until the partial has fallen by 60 decibels. This is the one that turns
+  a sum of sines into an instrument. A static mixture always sounds like an organ, however many
+  partials it has, because the ear recognizes an instrument by the way its spectrum changes: the upper
+  partials of a piano are gone within a fraction of a second while its fundamental still rings for
+  seconds. In the piano that is a single expression, `5 s / n^1.5`.
+
+A real piano string is stiff, so its partials lie slightly above the whole multiples of its
+fundamental. That stretch is one formula, `n * sqrt(1 + 0.0004 * n^2)`, and without it an additive
+piano sounds noticeably sterile.
+
+Building instruments from sines has two consequences beyond the sound. A sine carries no overtone that
+could exceed half the sample rate, so nothing needs band limiting - a partial whose frequency would
+reach that far is simply left out when the note starts. And an inharmonic instrument is no special
+case, which it would be for anything working on a whole waveform at once, because a bell has no period
+to speak of.
+
+What this cannot express is a noise component: the breath of a flute, the scratch of a bow, a cymbal,
+or the thud of a piano hammer. Noise has no line spectrum and is no sum of sines.
+
+The amplitudes of an instrument are scaled so that the loudest moment of its sound reaches full scale.
+Scaling by the sum of the amplitudes instead would need no measurement, but the partials never reach
+their maximum at the same moment, so a rich instrument would end up at a quarter of full scale and
+selecting another instrument would change the volume rather than the sound.
+
+`SineTable` holds one period of a sine so that it can be looked up instead of computed. This is the
+innermost operation of the whole synthesizer - once per partial, voice and frame - and a lookup with
+linear interpolation costs about a seventh of `Math.sin`. One table serves every partial of every
+voice; unlike a table holding a whole waveform it needs no variant per octave.
 
 ### Voices
 
 Up to 16 notes sound at the same time. A note is played on the voice that already carries it, else on
-a free one, else on the voice that has been sounding longest.
+a free one, else on the quietest one. Taking a voice away from a sounding note is audible as a click,
+because the new note starts its partials at the beginning of their period while the old one was
+somewhere in the middle; choosing the quietest voice keeps that step as small as it can be.
 
-The amplitude of a voice is not switched on and off but ramped: 5 ms to rise and 60 ms to fall.
-Starting a note at full amplitude would place a step into the signal, and a step is heard as a click
-no matter how short the note is. The same reasoning applies at the other end: closing the application
-fades the output out before the render thread is stopped, and the line is drained before it is
-closed.
+The amplitude of a note is not switched on and off but ramped, with times that belong to the
+instrument: 2 ms for a marimba, 80 ms for a bowed string. Starting a note at full amplitude would
+place a step into the signal, and a step is heard as a click no matter how short the note is. The same
+reasoning applies at the other end: closing the application fades the output out before the render
+thread is stopped, and the line is drained before it is closed.
 
-A single tone can never leave the range a sample can hold, but a chord sums up to 16 voices and can.
+There is no sustain level and no decay stage in the envelope of a note, although a synthesizer
+envelope usually has both. The fading sits in the decay times of the partials instead, and it belongs
+there: a piano does not fade as a whole. A voice therefore gives itself back once all of its partials
+have fallen below what a 16 bit sample can represent, whether the key is still held or not.
+
+A single note can never leave the range a sample can hold, but a chord sums up to 16 voices and can.
 The mixed signal is therefore limited before it is scaled to 16 bit.
-
-### Instruments
-
-`Instrument` has one method that returns the value of the wave for a phase of the fundamental. That
-one method is enough for what is planned:
-
-* A plain waveform - the `Waveform` enumeration, currently a sine, later a sawtooth, a square or a
-  triangle. Everything but the sine carries overtones far above the fundamental, which alias audibly
-  in the upper octaves and therefore need to be band limited before they are worth offering.
-* An instrument built from several superimposed waves. Its partials are integer multiples of the
-  fundamental and can be derived from the same phase, so it needs no change to the interface.
-
-The frequency itself is not part of the instrument. `Voice` turns it into a phase increment once when
-the note starts, so the instrument never sees it.
 
 ## Project Structure
 
@@ -184,9 +221,12 @@ The project is organized as a single-module Maven project:
     * `Messages` - Access to the localized texts where FXML cannot resolve them itself
 * `src/main/java/name/ulbricht/synthesizer/audio/` - Audio synthesis, output and musical pitches
     * `Synthesizer` - Owns the output line, the render thread and the voices
-    * `Voice` - Produces the sound of one note including its amplitude ramps
+    * `Voice` - Produces the sound of one note as the sum of its partials
     * `NoteQueue` - Lock-free ring buffer handing the note events to the render thread
-    * `Instrument` - The wave an instrument produces, `Waveform` implements the plain waveforms
+    * `Instrument` - What an instrument is made of, `AdditiveInstrument` holds all of them
+    * `Partial` - One sine of an instrument: ratio, amplitude and decay time
+    * `Envelope` - The rise and fall of the amplitude of a whole note
+    * `SineTable` - One period of a sine, looked up instead of computed
     * `Pitch` - MIDI note numbers, frequencies and localized note names
     * `ConcertPitch` - The pitch the keyboard is tuned to, given as the frequency of A4
 * `src/main/java/name/ulbricht/synthesizer/view/` - JavaFX views following the MVVM pattern

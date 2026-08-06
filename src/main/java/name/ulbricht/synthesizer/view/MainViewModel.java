@@ -10,11 +10,11 @@ import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import name.ulbricht.synthesizer.audio.AdditiveInstrument;
 import name.ulbricht.synthesizer.audio.ConcertPitch;
 import name.ulbricht.synthesizer.audio.Instrument;
 import name.ulbricht.synthesizer.audio.Pitch;
 import name.ulbricht.synthesizer.audio.Synthesizer;
-import name.ulbricht.synthesizer.audio.Waveform;
 
 /// Implements the model for the main view.
 ///
@@ -29,7 +29,8 @@ public final class MainViewModel {
     private final ReadOnlyListWrapper<ConcertPitch> concertPitches = new ReadOnlyListWrapper<>(this, "concertPitches",
             FXCollections.observableArrayList(ConcertPitch.values()));
 
-    private final ObjectProperty<Instrument> instrument = new SimpleObjectProperty<>(this, "instrument", Waveform.SINE);
+    private final ObjectProperty<Instrument> instrument = new SimpleObjectProperty<>(this, "instrument",
+            AdditiveInstrument.SINE);
     private final DoubleProperty volume = new SimpleDoubleProperty(this, "volume", 0.3);
     private final DoubleProperty balance = new SimpleDoubleProperty(this, "balance", 0);
     private final ObjectProperty<ConcertPitch> concertPitch = new SimpleObjectProperty<>(this, "concertPitch",

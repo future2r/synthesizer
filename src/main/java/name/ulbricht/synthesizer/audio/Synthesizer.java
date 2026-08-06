@@ -63,7 +63,7 @@ public final class Synthesizer implements AutoCloseable {
     private final NoteQueue noteQueue = new NoteQueue();
 
     // Target values, written by the caller and read by the render thread
-    private volatile Instrument targetInstrument = Waveform.SINE;
+    private volatile Instrument targetInstrument = AdditiveInstrument.SINE;
     private volatile double targetBalance;
     private volatile double targetVolume = 0.3;
 
@@ -196,9 +196,6 @@ public final class Synthesizer implements AutoCloseable {
     private void renderBlock(final byte[] block) {
         applyNoteEvents();
 
-        // Read the volatile once per block rather than once per voice and frame
-        final var instrument = this.targetInstrument;
-
         var index = 0;
 
         for (var frame = 0; frame < BLOCK_FRAMES; frame++) {
@@ -207,7 +204,7 @@ public final class Synthesizer implements AutoCloseable {
 
             var sample = 0d;
             for (final var voice : this.voices) {
-                sample += voice.render(instrument);
+                sample += voice.render();
             }
             sample *= this.currentVolume;
 
@@ -230,11 +227,15 @@ public final class Synthesizer implements AutoCloseable {
     }
 
     /// Applies all note events that have arrived since the last block.
+    ///
+    /// The instrument is read here rather than in the render loop, so that a note keeps the sound it
+    /// was started with. That matches the concert pitch, which is also fixed when the note begins:
+    /// retuning an instrument does not change a string that is already vibrating.
     private void applyNoteEvents() {
         while (this.noteQueue.read()) {
             if (this.noteQueue.isNoteOn())
                 findVoice(this.noteQueue.getNote()).start(this.noteQueue.getNote(), this.noteQueue.getFrequency(),
-                        this.noteCounter++);
+                        this.targetInstrument, this.noteCounter++);
             else
                 releaseVoices(this.noteQueue.getNote());
         }
@@ -243,25 +244,30 @@ public final class Synthesizer implements AutoCloseable {
     /// Returns the voice a note is played on.
     ///
     /// A voice already carrying that note is preferred, so that a repeated note continues on the same
-    /// voice instead of sounding twice. Otherwise a free voice is taken. Only if all voices sound, the
-    /// one that has been sounding longest is taken away from its note.
+    /// voice instead of sounding twice. Otherwise a free voice is taken.
+    ///
+    /// Only if all voices sound, one has to be taken away from its note, and that is audible as a
+    /// click: the new note starts its partials at the beginning of their period while the old one was
+    /// somewhere in the middle. The quietest voice is chosen so that this step is as small as it can
+    /// be, and among equally loud ones the one sounding longest.
     ///
     /// @param note the MIDI note number
     /// @return the voice to play the note on
     private Voice findVoice(final int note) {
         Voice free = null;
-        var oldest = this.voices[0];
+        var quietest = this.voices[0];
 
         for (final var voice : this.voices) {
             if (voice.getNote() == note)
                 return voice;
             if (free == null && voice.isFree())
                 free = voice;
-            if (voice.getAge() < oldest.getAge())
-                oldest = voice;
+            if (voice.getLoudness() < quietest.getLoudness()
+                    || (voice.getLoudness() == quietest.getLoudness() && voice.getAge() < quietest.getAge()))
+                quietest = voice;
         }
 
-        return free != null ? free : oldest;
+        return free != null ? free : quietest;
     }
 
     /// Lets every voice carrying the given note fade out.
