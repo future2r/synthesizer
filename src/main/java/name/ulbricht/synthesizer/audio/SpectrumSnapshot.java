@@ -57,8 +57,9 @@ public final class SpectrumSnapshot {
     /// @param frequency the frequency of the partial in Hertz
     /// @param level     the amplitude of the partial from 0 to 1
     public void add(final int note, final double frequency, final double level) {
-        if (this.writingCount >= CAPACITY)
+        if (this.writingCount >= CAPACITY) {
             return;
+        }
 
         this.notes[this.writing][this.writingCount] = note;
         this.frequencies[this.writing][this.writingCount] = frequency;
@@ -84,8 +85,9 @@ public final class SpectrumSnapshot {
     /// @return the number of partials copied, 0 while nothing has been published yet
     public int read(final int[] notesOut, final double[] frequenciesOut, final double[] levelsOut) {
         final var buffer = this.readable;
-        if (buffer < 0)
+        if (buffer < 0) {
             return 0;
+        }
 
         final var count = Math.min(Math.min(notesOut.length, frequenciesOut.length),
                 Math.min(levelsOut.length, this.counts[buffer]));

@@ -104,13 +104,14 @@ public final class Synthesizer implements AutoCloseable {
     ///
     /// @throws IllegalStateException if the audio output is not available
     public void start() {
-        if (this.running)
+        if (this.running) {
             return;
+        }
 
         try {
             this.line = AudioSystem.getSourceDataLine(FORMAT);
             this.line.open(FORMAT, LINE_BLOCKS * BLOCK_FRAMES * BYTES_PER_FRAME);
-        } catch (LineUnavailableException ex) {
+        } catch (final LineUnavailableException ex) {
             throw new IllegalStateException("Audio output is not available", ex);
         }
         this.line.start();
@@ -126,8 +127,9 @@ public final class Synthesizer implements AutoCloseable {
     /// Stops rendering and releases the audio output.
     @Override
     public void close() {
-        if (!this.running)
+        if (!this.running) {
             return;
+        }
 
         // Let the render thread fade the output out before it is asked to stop
         this.targetVolume = 0;
@@ -226,8 +228,8 @@ public final class Synthesizer implements AutoCloseable {
 
             // A chord sums several voices and can leave the range a sample can hold, so unlike a
             // single tone it has to be limited before it is scaled
-            final var leftValue = clamp(sample * Math.cos(angle));
-            final var rightValue = clamp(sample * Math.sin(angle));
+            final var leftValue = Math.clamp(sample * Math.cos(angle), -1, 1);
+            final var rightValue = Math.clamp(sample * Math.sin(angle), -1, 1);
 
             // Recorded after the limiter, so that the display shows what really leaves the synthesizer
             this.waveform.write((float) leftValue, (float) rightValue);
@@ -271,11 +273,12 @@ public final class Synthesizer implements AutoCloseable {
     /// retuning an instrument does not change a string that is already vibrating.
     private void applyNoteEvents() {
         while (this.noteQueue.read()) {
-            if (this.noteQueue.isNoteOn())
+            if (this.noteQueue.isNoteOn()) {
                 findVoice(this.noteQueue.getNote()).start(this.noteQueue.getNote(), this.noteQueue.getFrequency(),
                         this.targetInstrument, this.noteCounter++);
-            else
+            } else {
                 releaseVoices(this.noteQueue.getNote());
+            }
         }
     }
 
@@ -296,13 +299,16 @@ public final class Synthesizer implements AutoCloseable {
         var quietest = this.voices[0];
 
         for (final var voice : this.voices) {
-            if (voice.getNote() == note)
+            if (voice.getNote() == note) {
                 return voice;
-            if (free == null && voice.isFree())
+            }
+            if (free == null && voice.isFree()) {
                 free = voice;
+            }
             if (voice.getLoudness() < quietest.getLoudness()
-                    || (voice.getLoudness() == quietest.getLoudness() && voice.getAge() < quietest.getAge()))
+                    || (voice.getLoudness() == quietest.getLoudness() && voice.getAge() < quietest.getAge())) {
                 quietest = voice;
+            }
         }
 
         return free != null ? free : quietest;
@@ -313,16 +319,9 @@ public final class Synthesizer implements AutoCloseable {
     /// @param note the MIDI note number
     private void releaseVoices(final int note) {
         for (final var voice : this.voices) {
-            if (voice.getNote() == note)
+            if (voice.getNote() == note) {
                 voice.release();
+            }
         }
-    }
-
-    /// Limits a value to the range a sample can hold.
-    ///
-    /// @param value the value to limit
-    /// @return the limited value
-    private static double clamp(final double value) {
-        return Math.min(Math.max(value, -1), 1);
     }
 }

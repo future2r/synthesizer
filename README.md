@@ -1,11 +1,6 @@
-# Synthesizer on Java Platform
+# Synthesizer
 
-## Introduction
-
-This is an application exploring polyphonic sound synthesis:
-
-* Java Platform
-* JavaFX GUI Framework with FXML and the MVVM pattern
+Polyphonic additive synthesizer with Java 27 and JavaFX 27, built with FXML and the MVVM pattern.
 
 The lower part of the window shows the full keyboard of a piano, the upper part holds the settings, and
 between them the sound can be watched. Notes are played with the mouse or, on a device that supports
@@ -17,59 +12,36 @@ instruments are available, from an organ over a piano to a church bell. Instrume
 concert pitch and the key labels can be set. Three views show the partials that sound, the waveform
 that leaves the synthesizer, and what the selected instrument is made of.
 
-## Prerequisites
+## Requirements
 
-Install VS Code:
+- JDK 27, with `JAVA_HOME` pointing to it: Maven runs on it.
+- An entry for this JDK in `~/.m2/toolchains.xml`: compiling, testing, running and packaging use it.
 
-    winget install --id Microsoft.VisualStudioCode
+  ```xml
+  <toolchains>
+      <toolchain>
+          <type>jdk</type>
+          <provides>
+              <version>27</version>
+          </provides>
+          <configuration>
+              <jdkHome>/path/to/jdk-27</jdkHome>
+          </configuration>
+      </toolchain>
+  </toolchains>
+  ```
 
-Install VS Code extensions:
+Maven itself is provided by the Maven Wrapper.
 
-    code --install-extension vscjava.vscode-java-pack
-    code --install-extension redhat.vscode-xml
+## Build and run
 
-Install Java Development Kit (JDK):
+| Command | Result |
+|---|---|
+| `./mvnw verify` | Compiles (warnings are errors), checks the code style with Checkstyle, runs the tests, checks the Javadoc for completeness |
+| `./mvnw compile exec:exec` | Starts the synthesizer |
+| `./mvnw -Ppackage package` | Runtime image (`target/image`), application folder (`target/dist/Synthesizer`) and its ZIP |
 
-    winget install --id Microsoft.OpenJDK.25
-
-## Workspace
-
-Open the workspace in VS Code:
-
-    File > Open Workspace from File... > Synthesizer.code-workspace
-
-This workspace contains editor settings, Maven configuration and extension recommendations.
-
-Configure JDK in your user settings:
-
-    "java.jdt.ls.java.home": "C:/Program Files/Microsoft/jdk-25.0.4.7-hotspot",
-    "java.home": "C:/Program Files/Microsoft/jdk-25.0.4.7-hotspot",
-    "java.configuration.runtimes": [
-        {
-            "name": "JavaSE-25",
-            "path": "C:/Program Files/Microsoft/jdk-25.0.4.7-hotspot"
-        }
-    ]
-
-One debug launch configuration is available (F5):
-
-* **Synthesizer** - Starts the application
-
-## Build and Run
-
-Build the project:
-
-    ./mvnw clean package
-
-Run the application from VS Code using the launch configuration (F5).
-
-Alternatively, run it from the command line (requires `JAVA_HOME` to be set and a prior build):
-
-    Synthesizer.cmd
-
-or directly:
-
-    java --enable-native-access=javafx.graphics --module-path target/lib --module name.ulbricht.synthesizer
+On Windows use `mvnw.cmd` instead of `./mvnw`.
 
 ## Usage
 
@@ -95,7 +67,7 @@ black keys are much narrower than the white ones, so their labels need a conside
 The application is localized in English and German. The language follows the system, and it can be
 overridden for one run:
 
-    java -Duser.language=en --module-path target/lib --module name.ulbricht.synthesizer
+    ./mvnw compile exec:exec "-Djvm.options=--enable-native-access=javafx.graphics -Duser.language=en"
 
 Note names are part of the translation and are not merely spelled differently: the two semitones
 English calls **A#** and **B** are called **B** and **H** in German.
@@ -272,15 +244,36 @@ have fallen below what a 16 bit sample can represent, whether the key is still h
 A single note can never leave the range a sample can hold, but a chord sums up to 16 voices and can.
 The mixed signal is therefore limited before it is scaled to 16 bit.
 
+## Icons
+
+The application icon shows three piano keys with a waveform above them. It is drawn with Java2D by
+`tools/IconGenerator.java`, a single-file program outside the Maven sources. Run it from the project
+root with JDK 27 to regenerate all icon files:
+
+```
+java tools/IconGenerator.java
+```
+
+It overwrites:
+
+* `src/main/resources/name/ulbricht/synthesizer/icons/app-<size>.png` - the window icons in 16, 20, 24, 32,
+  40, 48, 64, 128 and 256 pixels, set on the primary stage by `AppIcons`
+* `src/packaging/windows/synthesizer.ico`, `src/packaging/linux/synthesizer.png` and
+  `src/packaging/macos/synthesizer.icns` - the icons `jpackage` gives the packaged application
+
+The generated files are committed; never edit them by hand.
+
 ## Project Structure
 
 The project is organized as a single-module Maven project:
 
-* `pom.xml` - Build configuration, targets Java 25, depends on JavaFX and JUnit
+* `pom.xml` - Build configuration, targets Java 27, depends on JavaFX and JUnit; same layout as the sibling projects
 * `src/main/java/module-info.java` - Java module `name.ulbricht.synthesizer`
 * `src/main/java/name/ulbricht/synthesizer/` - Application code
-    * `SynthesizerApplication` - Entry point, shows the primary stage and releases the audio output
-      when the application stops
+    * `Main` - Entry point, only launches the JavaFX application
+    * `SynthesizerApp` - JavaFX application class, shows the primary stage and releases the audio
+      output when the application stops
+    * `AppIcons` - Loads the application icon in all sizes and sets it on a stage
     * `Messages` - Access to the localized texts where FXML cannot resolve them itself
 * `src/main/java/name/ulbricht/synthesizer/audio/` - Audio synthesis, output and musical pitches
     * `Synthesizer` - Owns the output line, the render thread and the voices
@@ -305,7 +298,13 @@ The project is organized as a single-module Maven project:
     * `SpectrumView` - Every sounding partial as a line at its own frequency
     * `ScopeView` - The waveform of both channels, triggered so it stands still
     * `InstrumentView` - Amplitudes and decay curves of the selected instrument
-* `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations
+* `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations, and the
+  window icons in `icons/`, generated
+* `src/test/java/` - JUnit tests; none of them needs an audio device or a display
+* `src/packaging/` - The icons for `jpackage`, generated
+* `tools/IconGenerator.java` - Draws the application icon and writes all icon files
+* `config/checkstyle/checkstyle.xml` - Code style shared with the sibling projects
 
-The build produces the application JAR in `target/lib` and copies the runtime dependencies next to
-it, so the application can be started from the module path.
+## License
+
+[MIT License](LICENSE)

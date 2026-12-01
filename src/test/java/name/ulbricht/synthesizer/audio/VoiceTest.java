@@ -254,8 +254,9 @@ class VoiceTest {
 
         for (var frame = 1; frame < frames; frame++) {
             final var sample = voice.render();
-            if (previous < 0 && sample >= 0)
+            if (previous < 0 && sample >= 0) {
                 periods++;
+            }
             previous = sample;
         }
 

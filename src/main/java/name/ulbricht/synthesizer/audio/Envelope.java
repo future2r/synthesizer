@@ -15,9 +15,11 @@ public record Envelope(double attackTime, double releaseTime) {
 
     /// Checks the values of an envelope.
     public Envelope {
-        if (!(attackTime > 0))
+        if (!(attackTime > 0)) {
             throw new IllegalArgumentException("The attack time has to be positive: " + attackTime);
-        if (!(releaseTime > 0))
+        }
+        if (!(releaseTime > 0)) {
             throw new IllegalArgumentException("The release time has to be positive: " + releaseTime);
+        }
     }
 }

@@ -50,8 +50,9 @@ public final class InstrumentView extends CanvasView {
 
     @Override
     protected void draw(final GraphicsContext graphics, final double width, final double height) {
-        if (this.instrument == null)
+        if (this.instrument == null) {
             return;
+        }
 
         final var partials = this.instrument.getPartials();
         final var panelHeight = (height - GAP) / 2;
@@ -86,8 +87,9 @@ public final class InstrumentView extends CanvasView {
             final var x = partial.ratio() / maxRatio * (width - BAR_WIDTH) + BAR_WIDTH / 2;
             final var y = top + toLevelFraction(partial.amplitude()) * height;
 
-            if (y < top + height)
+            if (y < top + height) {
                 strokeVerticalLine(graphics, x, y, top + height);
+            }
         }
 
         graphics.setLineWidth(1);
@@ -112,8 +114,9 @@ public final class InstrumentView extends CanvasView {
         }
 
         // An instrument whose partials all hold has no time scale of its own, so a second is shown
-        if (seconds <= 0)
+        if (seconds <= 0) {
             seconds = ENDLESS_DECAY_TIME;
+        }
 
         drawFrame(graphics, top, width, height,
                 Messages.getString("view.instrument.decay").formatted(seconds));
@@ -129,10 +132,11 @@ public final class InstrumentView extends CanvasView {
                 final var x = width * point / CURVE_POINTS;
                 final var y = top + toLevelFraction(levelAt(partial, time)) * height;
 
-                if (point == 0)
+                if (point == 0) {
                     graphics.moveTo(x, y);
-                else
+                } else {
                     graphics.lineTo(x, y);
+                }
             }
 
             graphics.stroke();
@@ -145,8 +149,9 @@ public final class InstrumentView extends CanvasView {
     /// @param time    the time since the note started, in seconds
     /// @return the amplitude from 0 to 1
     private static double levelAt(final Partial partial, final double time) {
-        if (partial.decayTime() <= 0)
+        if (partial.decayTime() <= 0) {
             return partial.amplitude();
+        }
 
         // A decay time is the time until the partial has fallen by 60 decibels, so by a factor of 1000
         return partial.amplitude() * Math.pow(1000, -time / partial.decayTime());

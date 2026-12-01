@@ -7,16 +7,14 @@ import javafx.stage.Stage;
 import name.ulbricht.synthesizer.view.MainView;
 import name.ulbricht.synthesizer.view.MainViewController;
 
-/// Entry point of the Synthesizer application.
-public final class SynthesizerApplication extends Application {
+/// JavaFX application class of the Synthesizer: shows the primary stage and releases the audio output
+/// when the application stops.
+public final class SynthesizerApp extends Application {
 
     private MainViewController controller;
 
-    /// Launches the application.
-    ///
-    /// @param args the command-line arguments
-    public static void main(String[] args) {
-        launch(args);
+    /// Creates the application; called by the JavaFX launcher.
+    public SynthesizerApp() {
     }
 
     /// Starts the application by loading the main view and showing the primary stage.
@@ -31,6 +29,7 @@ public final class SynthesizerApplication extends Application {
 
         primaryStage.setScene(scene);
         primaryStage.setTitle(Messages.getString("application.title"));
+        AppIcons.apply(primaryStage);
         primaryStage.show();
 
         // Keep the window from being made so narrow that the keys can no longer be hit. The size is
@@ -42,7 +41,8 @@ public final class SynthesizerApplication extends Application {
     /// Stops all sound and releases the audio output.
     @Override
     public void stop() {
-        if (this.controller != null)
+        if (this.controller != null) {
             this.controller.close();
+        }
     }
 }

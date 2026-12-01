@@ -89,8 +89,9 @@ public final class Voice {
             // A partial at or above half the sample rate cannot be represented. Rendering it anyway
             // would not produce a tone too high to hear but a wrong one, folded back down into the
             // audible range. Leaving it out is what keeps the upper octaves clean.
-            if (partialFrequency >= Synthesizer.SAMPLE_RATE / 2)
+            if (partialFrequency >= Synthesizer.SAMPLE_RATE / 2) {
                 continue;
+            }
 
             this.phases[this.partialCount] = 0;
             this.phaseIncrements[this.partialCount] = FULL_PERIOD * partialFrequency / Synthesizer.SAMPLE_RATE;
@@ -105,8 +106,9 @@ public final class Voice {
 
     /// Lets the note fade out.
     public void release() {
-        if (this.stage != Stage.IDLE)
+        if (this.stage != Stage.IDLE) {
             this.stage = Stage.RELEASE;
+        }
     }
 
     /// {@return the MIDI note number of the note this voice plays, or [#FREE]}
@@ -187,6 +189,7 @@ public final class Voice {
                     return 0;
                 }
             }
+            default -> throw new IllegalStateException("Unknown stage: " + this.stage);
         }
 
         var value = 0d;
@@ -199,8 +202,9 @@ public final class Voice {
             loudestPartial = Math.max(loudestPartial, this.levels[partial]);
 
             this.phases[partial] += this.phaseIncrements[partial];
-            if (this.phases[partial] >= FULL_PERIOD)
+            if (this.phases[partial] >= FULL_PERIOD) {
                 this.phases[partial] -= FULL_PERIOD;
+            }
         }
 
         final var sample = value * this.level;
@@ -208,8 +212,9 @@ public final class Voice {
 
         // A note whose partials have all died gives its voice back even while the key is still held.
         // Without this a held piano chord would occupy every voice long after it fell silent.
-        if (loudestPartial < SILENCE)
+        if (loudestPartial < SILENCE) {
             free();
+        }
 
         return sample;
     }
@@ -229,8 +234,9 @@ public final class Voice {
     ///                  does not fade
     /// @return the fraction per frame, 0 if the partial does not fade
     private static double toDecayCoefficient(final double decayTime) {
-        if (decayTime <= 0)
+        if (decayTime <= 0) {
             return 0;
+        }
 
         return 1 - Math.exp(-DECAY_EXPONENT / (decayTime * Synthesizer.SAMPLE_RATE));
     }

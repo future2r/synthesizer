@@ -45,7 +45,7 @@ class PitchTest {
     @Test
     void blackKeysFollowThePatternOfAnOctave() {
         final var sharp = new boolean[] {
-                false, true, false, true, false, false, true, false, true, false, true, false };
+            false, true, false, true, false, false, true, false, true, false, true, false };
 
         for (var semitone = 0; semitone < sharp.length; semitone++) {
             assertEquals(sharp[semitone], Pitch.isSharp(60 + semitone), "semitone " + semitone);
@@ -58,10 +58,11 @@ class PitchTest {
         var black = 0;
 
         for (var note = Pitch.LOWEST_NOTE; note <= Pitch.HIGHEST_NOTE; note++) {
-            if (Pitch.isSharp(note))
+            if (Pitch.isSharp(note)) {
                 black++;
-            else
+            } else {
                 white++;
+            }
         }
 
         assertEquals(52, white);

@@ -1,11 +1,12 @@
+/// Polyphonic additive synthesizer with JavaFX.
 module name.ulbricht.synthesizer {
 
     requires java.desktop;
     requires javafx.controls;
     requires javafx.fxml;
-    requires transitive javafx.graphics;
 
-    exports name.ulbricht.synthesizer;
+    // Only the JavaFX launcher needs access, to create the application class
+    exports name.ulbricht.synthesizer to javafx.graphics;
 
     opens name.ulbricht.synthesizer.view to javafx.fxml;
 }

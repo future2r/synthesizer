@@ -105,8 +105,9 @@ public final class MainViewController {
         // a continuous slider by hand is a matter of luck
         this.balanceSlider.valueProperty().addListener((_, _, newValue) -> {
             final var balance = newValue.doubleValue();
-            if (balance != 0 && Math.abs(balance) < BALANCE_SNAP)
+            if (balance != 0 && Math.abs(balance) < BALANCE_SNAP) {
                 this.balanceSlider.setValue(0);
+            }
         });
 
         this.showKeyLabelsCheckBox.selectedProperty().bindBidirectional(this.viewModel.showKeyLabelsProperty());
@@ -137,12 +138,14 @@ public final class MainViewController {
     /// Redraws the view of the selected card, and only that one.
     private void redrawVisibleView() {
         final var selected = this.viewTabPane.getSelectionModel().getSelectedItem();
-        if (selected == null)
+        if (selected == null) {
             return;
+        }
 
         // The instrument sheet does not belong here, it redraws on a change of the instrument
-        if (selected.getContent() instanceof CanvasView view && view != this.instrumentView)
+        if (selected.getContent() instanceof CanvasView view && view != this.instrumentView) {
             view.refresh();
+        }
     }
 
     /// Creates a converter that shows an item under its localized name.
@@ -190,10 +193,12 @@ public final class MainViewController {
 
             @Override
             public String toString(final Double value) {
-                if (value < 0)
+                if (value < 0) {
                     return Messages.getString("settings.balance.left");
-                if (value > 0)
+                }
+                if (value > 0) {
                     return Messages.getString("settings.balance.right");
+                }
                 return Messages.getString("settings.balance.center");
             }
 

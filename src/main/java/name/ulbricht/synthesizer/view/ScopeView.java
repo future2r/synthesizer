@@ -82,14 +82,16 @@ public final class ScopeView extends CanvasView {
     static double findTrigger(final float[] left, final float[] right, final int count, final int displayFrames) {
         final var last = count - displayFrames - 1;
 
-        if (last <= 0)
+        if (last <= 0) {
             return 0;
+        }
 
         var previous = left[0] + right[0];
         for (var index = 0; index < last; index++) {
             final var current = left[index + 1] + right[index + 1];
-            if (previous <= 0 && current > 0)
+            if (previous <= 0 && current > 0) {
                 return index + (double) -previous / (current - previous);
+            }
             previous = current;
         }
 
@@ -109,10 +111,12 @@ public final class ScopeView extends CanvasView {
     /// @return the interpolated sample
     static float interpolate(final float[] samples, final int count, final double position) {
         final var index = (int) Math.floor(position);
-        if (index < 0)
+        if (index < 0) {
             return samples[0];
-        if (index >= count - 1)
+        }
+        if (index >= count - 1) {
             return samples[count - 1];
+        }
 
         final var previous = samples[Math.max(index - 1, 0)];
         final var start = samples[index];
@@ -159,8 +163,9 @@ public final class ScopeView extends CanvasView {
         graphics.setTextAlign(TextAlignment.LEFT);
         graphics.fillText(label, LABEL_MARGIN, top + LABEL_MARGIN + graphics.getFont().getSize());
 
-        if (count <= 1)
+        if (count <= 1) {
             return;
+        }
 
         final var step = (double) this.displayFrames / width;
         final var steps = Math.max((int) Math.ceil(step) + 1, 2);

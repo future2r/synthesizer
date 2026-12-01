@@ -42,8 +42,9 @@ public final class NoteQueue {
     public void write(final int note, final double frequency, final boolean noteOn) {
         // A full queue means the audio thread no longer reads. Dropping the event is the only option
         // left, because waiting for room would block the user interface.
-        if (this.written - this.read >= CAPACITY)
+        if (this.written - this.read >= CAPACITY) {
             return;
+        }
 
         final var slot = (int) this.written & MASK;
         this.notes[slot] = note;
@@ -60,8 +61,9 @@ public final class NoteQueue {
     ///
     /// @return `true` if an event was read, `false` if the queue is empty
     public boolean read() {
-        if (this.read >= this.written)
+        if (this.read >= this.written) {
             return false;
+        }
 
         final var slot = (int) this.read & MASK;
         this.note = this.notes[slot];

@@ -83,8 +83,9 @@ public final class SpectrumView extends CanvasView {
     protected void draw(final GraphicsContext graphics, final double width, final double height) {
         drawGrid(graphics, width, height);
 
-        if (this.viewModel == null)
+        if (this.viewModel == null) {
             return;
+        }
 
         final var count = this.viewModel.readSpectrum(this.notes, this.frequencies, this.levels);
         if (count == 0) {
@@ -96,12 +97,14 @@ public final class SpectrumView extends CanvasView {
 
         for (var index = 0; index < count; index++) {
             final var frequency = this.frequencies[index];
-            if (frequency < MIN_FREQUENCY || frequency > MAX_FREQUENCY)
+            if (frequency < MIN_FREQUENCY || frequency > MAX_FREQUENCY) {
                 continue;
+            }
 
             final var y = toY(this.levels[index], height);
-            if (y >= height)
+            if (y >= height) {
                 continue;
+            }
 
             graphics.setStroke(toColor(this.notes[index]));
             strokeVerticalLine(graphics, toX(frequency, width), y, height);
@@ -172,8 +175,9 @@ public final class SpectrumView extends CanvasView {
     /// @param frequency the frequency in Hertz
     /// @return the label
     private static String toFrequencyLabel(final double frequency) {
-        if (frequency >= 1000)
+        if (frequency >= 1000) {
             return "%.0f kHz".formatted(frequency / 1000);
+        }
 
         return "%.0f Hz".formatted(frequency);
     }

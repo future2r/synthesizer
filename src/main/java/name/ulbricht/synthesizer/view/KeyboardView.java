@@ -144,8 +144,9 @@ public final class KeyboardView extends Region {
         final var height = getHeight();
 
         // The first layout pass may run before the keyboard has a size
-        if (width <= 0 || height <= 0)
+        if (width <= 0 || height <= 0) {
             return;
+        }
 
         final var whiteWidth = width / WHITE_KEY_COUNT;
         final var blackWidth = whiteWidth * BLACK_KEY_WIDTH_RATIO;
@@ -182,8 +183,9 @@ public final class KeyboardView extends Region {
     private void onMousePressed(final MouseEvent event) {
         // A device that reports touches also sends mouse events derived from them unless they are
         // consumed. Ignoring the derived ones keeps a touch from playing its note twice.
-        if (event.isSynthesized())
+        if (event.isSynthesized()) {
             return;
+        }
 
         setMouseKey(findKeyAt(event.getSceneX(), event.getSceneY()));
         event.consume();
@@ -193,8 +195,9 @@ public final class KeyboardView extends Region {
     ///
     /// @param event the mouse event
     private void onMouseDragged(final MouseEvent event) {
-        if (event.isSynthesized())
+        if (event.isSynthesized()) {
             return;
+        }
 
         setMouseKey(findKeyAt(event.getSceneX(), event.getSceneY()));
         event.consume();
@@ -204,8 +207,9 @@ public final class KeyboardView extends Region {
     ///
     /// @param event the mouse event
     private void onMouseReleased(final MouseEvent event) {
-        if (event.isSynthesized())
+        if (event.isSynthesized()) {
             return;
+        }
 
         setMouseKey(null);
         event.consume();
@@ -246,16 +250,19 @@ public final class KeyboardView extends Region {
     ///
     /// @param key the key the mouse rests on, or `null` if it rests on none
     private void setMouseKey(final KeyView key) {
-        if (this.mouseKey == key)
+        if (this.mouseKey == key) {
             return;
+        }
 
-        if (this.mouseKey != null)
+        if (this.mouseKey != null) {
             releaseKey(this.mouseKey);
+        }
 
         this.mouseKey = key;
 
-        if (key != null)
+        if (key != null) {
             pressKey(key);
+        }
     }
 
     /// Moves one finger from the key it played to another one.
@@ -264,11 +271,13 @@ public final class KeyboardView extends Region {
     /// @param key the key the finger rests on, or `null` if it rests on none
     private void setTouchKey(final int id, final KeyView key) {
         final var previous = this.touchedKeys.get(id);
-        if (previous == key)
+        if (previous == key) {
             return;
+        }
 
-        if (previous != null)
+        if (previous != null) {
             releaseKey(previous);
+        }
 
         if (key != null) {
             this.touchedKeys.put(id, key);
@@ -305,12 +314,12 @@ public final class KeyboardView extends Region {
     /// @return the key at that position, or `null` if there is none
     private KeyView findKeyAt(final double sceneX, final double sceneY) {
         final var position = sceneToLocal(sceneX, sceneY);
-        final var children = getChildren();
 
-        for (var index = children.size() - 1; index >= 0; index--) {
-            final var key = (KeyView) children.get(index);
-            if (key.getBoundsInParent().contains(position))
+        for (final var child : getChildren().reversed()) {
+            final var key = (KeyView) child;
+            if (key.getBoundsInParent().contains(position)) {
                 return key;
+            }
         }
 
         return null;

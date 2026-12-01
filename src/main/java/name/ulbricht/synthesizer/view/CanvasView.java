@@ -44,8 +44,9 @@ public abstract class CanvasView extends Region {
     public void refresh() {
         final var width = getWidth();
         final var height = getHeight();
-        if (width < MIN_AREA_SIZE || height < MIN_AREA_SIZE)
+        if (width < MIN_AREA_SIZE || height < MIN_AREA_SIZE) {
             return;
+        }
 
         final var graphics = this.canvas.getGraphicsContext2D();
 
@@ -75,12 +76,14 @@ public abstract class CanvasView extends Region {
     /// @param level the amplitude from 0 to 1
     /// @return 0 for full scale and 1 for [#FLOOR_DECIBELS] and everything below it
     protected static double toLevelFraction(final double level) {
-        if (level <= 0)
+        if (level <= 0) {
             return 1;
+        }
 
         final var decibels = 20 * Math.log10(level);
-        if (decibels <= FLOOR_DECIBELS)
+        if (decibels <= FLOOR_DECIBELS) {
             return 1;
+        }
 
         return decibels / FLOOR_DECIBELS;
     }

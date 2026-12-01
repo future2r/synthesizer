@@ -33,12 +33,15 @@ public record Partial(double ratio, double amplitude, double decayTime) {
 
     /// Checks the values of a partial.
     public Partial {
-        if (!(ratio > 0))
+        if (!(ratio > 0)) {
             throw new IllegalArgumentException("The ratio has to be positive: " + ratio);
-        if (!(amplitude >= 0))
+        }
+        if (!(amplitude >= 0)) {
             throw new IllegalArgumentException("The amplitude cannot be negative: " + amplitude);
-        if (!(decayTime >= 0))
+        }
+        if (!(decayTime >= 0)) {
             throw new IllegalArgumentException("The decay time cannot be negative: " + decayTime);
+        }
     }
 
     /// Creates a partial that does not fade.
@@ -78,8 +81,9 @@ public record Partial(double ratio, double amplitude, double decayTime) {
     /// @return the partials
     /// @throws IllegalArgumentException if the arrays differ in length
     public static List<Partial> values(final double[] ratios, final double[] amplitudes, final double[] decayTimes) {
-        if (ratios.length != amplitudes.length || ratios.length != decayTimes.length)
+        if (ratios.length != amplitudes.length || ratios.length != decayTimes.length) {
             throw new IllegalArgumentException("Every partial needs a ratio, an amplitude and a decay time");
+        }
 
         final var partials = new ArrayList<Partial>(ratios.length);
 
@@ -128,8 +132,9 @@ public record Partial(double ratio, double amplitude, double decayTime) {
             peak = Math.max(peak, Math.abs(value));
         }
 
-        if (peak <= 0)
+        if (peak <= 0) {
             return partials;
+        }
 
         final var scaled = new ArrayList<Partial>(partials.size());
         for (var index = 0; index < partials.size(); index++) {
