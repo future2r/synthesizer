@@ -28,10 +28,10 @@ public final class Synthesizer implements AutoCloseable {
     private static final int CHANNELS = 2;
 
     /// Bytes occupied by one frame, which holds one sample per channel.
-    private static final int BYTES_PER_FRAME = CHANNELS * SAMPLE_SIZE_IN_BITS / 8;
+    static final int BYTES_PER_FRAME = CHANNELS * SAMPLE_SIZE_IN_BITS / 8;
 
     /// Frames rendered per block. At 48 kHz this is about 5.3 ms of audio.
-    private static final int BLOCK_FRAMES = 256;
+    static final int BLOCK_FRAMES = 256;
 
     /// Number of blocks the line buffers, which defines the output latency.
     private static final int LINE_BLOCKS = 4;
@@ -208,7 +208,7 @@ public final class Synthesizer implements AutoCloseable {
     /// frame, otherwise a change would be a step every 256 samples and audible as a rasping artifact.
     ///
     /// @param block the buffer to fill
-    private void renderBlock(final byte[] block) {
+    void renderBlock(final byte[] block) {
         applyNoteEvents();
 
         var index = 0;

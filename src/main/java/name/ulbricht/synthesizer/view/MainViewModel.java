@@ -36,7 +36,7 @@ public final class MainViewModel {
     private static final double MIN_FREQUENCY = Pitch.toFrequency(Pitch.LOWEST_NOTE,
             Stream.of(ConcertPitch.values()).mapToDouble(ConcertPitch::getFrequency).min().orElseThrow());
 
-    private final Synthesizer synthesizer = new Synthesizer();
+    private final Synthesizer synthesizer;
 
     private final ReadOnlyListWrapper<Instrument> instruments = new ReadOnlyListWrapper<>(this, "instruments",
             FXCollections.observableArrayList(Instrument.getAll()));
@@ -55,6 +55,16 @@ public final class MainViewModel {
     public MainViewModel() {
         // A public constructor without arguments is required, because the FXML loader creates the
         // view model itself
+        this(new Synthesizer());
+        this.synthesizer.start();
+    }
+
+    /// Creates a view model for the given synthesizer without starting it, so that nothing is played;
+    /// used to render the view off-screen.
+    ///
+    /// @param synthesizer the synthesizer to control
+    MainViewModel(final Synthesizer synthesizer) {
+        this.synthesizer = synthesizer;
 
         this.instrument.addListener((_, _, newValue) -> this.synthesizer.setInstrument(newValue));
         this.volume.addListener((_, _, newValue) -> this.synthesizer.setVolume(newValue.doubleValue()));
@@ -63,7 +73,6 @@ public final class MainViewModel {
         this.synthesizer.setInstrument(getInstrument());
         this.synthesizer.setVolume(getVolume());
         this.synthesizer.setBalance(getBalance());
-        this.synthesizer.start();
     }
 
     /// Stops all sound and releases the audio output.

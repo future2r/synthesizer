@@ -2,6 +2,8 @@
 
 Polyphonic additive synthesizer with Java 27 and JavaFX 27, built with FXML and the MVVM pattern.
 
+![Synthesizer: a C major chord on the organ, its partials colored by pitch class above the keyboard with the four pressed keys](docs/screenshot.png)
+
 The lower part of the window shows the full keyboard of a piano, the upper part holds the settings, and
 between them the sound can be watched. Notes are played with the mouse or, on a device that supports
 it, with several fingers at once. The sound is not played from files: the application renders every
@@ -42,6 +44,9 @@ Maven itself is provided by the Maven Wrapper.
 | `./mvnw -Ppackage package` | Runtime image (`target/image`), application folder (`target/dist/Synthesizer`) and its ZIP |
 
 On Windows use `mvnw.cmd` instead of `./mvnw`.
+
+The picture at the top of this file is rendered without a window and without playing a sound:
+`./mvnw test -Dtest=ReadmeScreenshotTest -Dscreenshot=docs/screenshot.png`.
 
 ## Usage
 
@@ -299,7 +304,10 @@ The project is organized as a single-module Maven project:
     * `InstrumentView` - Amplitudes and decay curves of the selected instrument
 * `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations, and the
   window icons in `icons/`, generated
-* `src/test/java/` - JUnit tests; none of them needs an audio device or a display
+* `src/test/java/` - JUnit tests; none of them needs an audio device or a display, except
+  `ReadmeScreenshotTest` (needs a display), which runs only with `-Dscreenshot=...` and renders
+  `docs/screenshot.png`
+* `docs/screenshot.png` - The picture at the top of this file, generated
 * `src/packaging/` - The icons for `jpackage`, generated
 * `tools/IconGenerator.java` - Draws the application icon and writes all icon files
 * `config/checkstyle/checkstyle.xml` - Code style (Checkstyle)
