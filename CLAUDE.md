@@ -13,10 +13,8 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
 - `mvnw compile exec:exec`: starts the application.
 - `mvnw -Ppackage package`: runtime image `target/image` (jlink), application folder `target/dist`
   (jpackage) and a ZIP of it.
-- The POM has the same layout in all projects under `D:\private\java` (blockout, dlx, javafx-gallery,
-  locale-explorer, skat, sound, synthesizer). Keep it that way: project-specific values go into the
-  "Project" properties and the dependencies. All plugin and library versions are pinned as
-  properties ("Libraries", "Plugins"); check for updates with `mvnw versions:display-plugin-updates versions:display-property-updates`.
+- Project-specific values go into the POM's "Project" properties and the dependencies. All plugin
+  and library versions are pinned as properties ("Libraries", "Plugins"); check for updates with `mvnw versions:display-plugin-updates versions:display-property-updates`.
 
 ## Rules
 
@@ -30,7 +28,7 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
 - `final` wherever possible: local variables, parameters and catch parameters that are not reassigned. Every instance field is accessed with `this.` (Checkstyle enforces both).
 - Entry point: `Main` in the root package only launches the application; the JavaFX application class is `<Name>App`.
 - Settings are stored with `java.util.prefs` under the node `name/ulbricht/<artifactId>`; tests use the in-memory preferences factory.
-- Text files follow `.editorconfig` (shared by all projects).
+- Text files follow `.editorconfig`.
 
 ## Project specifics
 
@@ -49,5 +47,3 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
 - The render loop (`Synthesizer`, `Voice`, `NoteQueue`, `WaveformBuffer`, `SpectrumSnapshot`) must
   not allocate, lock or block; data crosses threads only through the lock-free buffers.
 - Tests need neither an audio device nor a display; keep it that way (CI runs on headless Linux).
-- The sibling project `sound` is the Swing variant of the same idea; the waveform view was ported
-  from it.

@@ -8,8 +8,6 @@ import javafx.scene.text.TextAlignment;
 ///
 /// The picture shows the signal itself and not a signal recomputed from the settings, which is what
 /// makes the amplitude ramps, the panning and a limited chord visible.
-///
-/// Ported from the same view in the project `sound`, whose reasoning applies unchanged.
 public final class ScopeView extends CanvasView {
 
     /// Gap between the two curves.

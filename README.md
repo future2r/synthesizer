@@ -118,9 +118,8 @@ straight off the picture. The hue of a partial follows its pitch class, so all o
 a color and the partials of a chord stay apart.
 
 **Waveform** shows the samples that were written to the audio output, taken after the limiter, so the
-amplitude ramps, the panning and a clipped chord are all visible. Ported from the same view in the
-project `sound`, whose reasoning applies unchanged: the picture is **triggered** on a rising zero
-crossing of the sum of both channels, refined between the two samples enclosing it, and each pixel
+amplitude ramps, the panning and a clipped chord are all visible. The picture is **triggered** on a rising
+zero crossing of the sum of both channels, refined between the two samples enclosing it, and each pixel
 column shows the minimum and the maximum of the signal across it, sampled at fractional positions that
 keep their distance to the trigger. Without the trigger the curve would jump across the area with every
 frame, because the frame rate is not synchronized with the sound.
@@ -138,9 +137,9 @@ Two mechanisms, because there are two kinds of data, and neither may block the a
 
 `WaveformBuffer` carries a stream of samples. The writer appends without any memory barrier and makes
 the whole block visible with a single volatile write at the end, so the cost in the render loop is one
-store per block instead of one per sample. Its 4096 frames per channel are enough here although the
-keyboard reaches an octave lower than in `sound`: at the lowest concert pitch A0 sits at 25.9 Hz, so a
-full period of look-back is 1855 frames, plus a 20 ms window of 960 frames.
+store per block instead of one per sample. Its 4096 frames per channel are enough even for the lowest
+note: at the lowest concert pitch A0 sits at 25.9 Hz, so a full period of look-back is 1855 frames, plus
+a 20 ms window of 960 frames.
 
 `SpectrumSnapshot` carries a picture of a state rather than a stream, and that changes what it takes. A
 single buffer would tear, because the writer overwrites the same places every block and the display
@@ -267,7 +266,7 @@ The generated files are committed; never edit them by hand.
 
 The project is organized as a single-module Maven project:
 
-* `pom.xml` - Build configuration, targets Java 27, depends on JavaFX and JUnit; same layout as the sibling projects
+* `pom.xml` - Build configuration, targets Java 27, depends on JavaFX and JUnit
 * `src/main/java/module-info.java` - Java module `name.ulbricht.synthesizer`
 * `src/main/java/name/ulbricht/synthesizer/` - Application code
     * `Main` - Entry point, only launches the JavaFX application
@@ -303,7 +302,7 @@ The project is organized as a single-module Maven project:
 * `src/test/java/` - JUnit tests; none of them needs an audio device or a display
 * `src/packaging/` - The icons for `jpackage`, generated
 * `tools/IconGenerator.java` - Draws the application icon and writes all icon files
-* `config/checkstyle/checkstyle.xml` - Code style shared with the sibling projects
+* `config/checkstyle/checkstyle.xml` - Code style (Checkstyle)
 
 ## License
 
