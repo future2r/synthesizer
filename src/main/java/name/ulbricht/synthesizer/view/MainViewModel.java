@@ -1,5 +1,8 @@
 package name.ulbricht.synthesizer.view;
 
+import java.util.List;
+import java.util.function.Function;
+import java.util.prefs.Preferences;
 import java.util.stream.Stream;
 
 import javafx.beans.property.BooleanProperty;
@@ -23,7 +26,8 @@ import name.ulbricht.synthesizer.audio.WaveformBuffer;
 /// Implements the model for the main view.
 ///
 /// Owns the [Synthesizer], holds the settings as properties the view binds to, and turns the keys the
-/// user plays into notes of the right frequency.
+/// user plays into notes of the right frequency. The settings are read from the user preferences when the
+/// view model is created and stored there when it is closed.
 public final class MainViewModel {
 
     /// Time in seconds the waveform display covers.
@@ -36,7 +40,17 @@ public final class MainViewModel {
     private static final double MIN_FREQUENCY = Pitch.toFrequency(Pitch.LOWEST_NOTE,
             Stream.of(ConcertPitch.values()).mapToDouble(ConcertPitch::getFrequency).min().orElseThrow());
 
+    /// Node of the user preferences holding the settings.
+    static final String NODE = "name/ulbricht/synthesizer";
+
+    private static final String INSTRUMENT = "instrument";
+    private static final String VOLUME = "volume";
+    private static final String BALANCE = "balance";
+    private static final String CONCERT_PITCH = "concertPitch";
+    private static final String SHOW_KEY_LABELS = "showKeyLabels";
+
     private final Synthesizer synthesizer;
+    private final Preferences preferences = Preferences.userRoot().node(NODE);
 
     private final ReadOnlyListWrapper<Instrument> instruments = new ReadOnlyListWrapper<>(this, "instruments",
             FXCollections.observableArrayList(Instrument.getAll()));
@@ -51,20 +65,20 @@ public final class MainViewModel {
             ConcertPitch.STANDARD);
     private final BooleanProperty showKeyLabels = new SimpleBooleanProperty(this, "showKeyLabels", true);
 
-    /// Creates a new instance of the main view model and opens the audio output.
+    /// Creates a new instance of the main view model with the stored settings.
     public MainViewModel() {
         // A public constructor without arguments is required, because the FXML loader creates the
         // view model itself
         this(new Synthesizer());
-        this.synthesizer.start();
     }
 
-    /// Creates a view model for the given synthesizer without starting it, so that nothing is played;
-    /// used to render the view off-screen.
+    /// Creates a view model for the given synthesizer with the stored settings.
     ///
     /// @param synthesizer the synthesizer to control
     MainViewModel(final Synthesizer synthesizer) {
         this.synthesizer = synthesizer;
+
+        loadSettings();
 
         this.instrument.addListener((_, _, newValue) -> this.synthesizer.setInstrument(newValue));
         this.volume.addListener((_, _, newValue) -> this.synthesizer.setVolume(newValue.doubleValue()));
@@ -75,9 +89,62 @@ public final class MainViewModel {
         this.synthesizer.setBalance(getBalance());
     }
 
-    /// Stops all sound and releases the audio output.
+    /// Opens the audio output and starts rendering.
+    ///
+    /// @throws IllegalStateException if the audio output is not available
+    public void start() {
+        this.synthesizer.start();
+    }
+
+    /// Stores the settings, stops all sound and releases the audio output.
     public void close() {
+        storeSettings();
         this.synthesizer.close();
+    }
+
+    /// Reads the settings from the preferences. A value that is missing or makes no sense leaves the
+    /// default in place.
+    private void loadSettings() {
+        setInstrument(find(getInstruments(), Instrument::getKey, INSTRUMENT, getInstrument()));
+        setVolume(loadNumber(VOLUME, 0, 1, getVolume()));
+        setBalance(loadNumber(BALANCE, -1, 1, getBalance()));
+        setConcertPitch(find(getConcertPitches(), ConcertPitch::getKey, CONCERT_PITCH, getConcertPitch()));
+        setShowKeyLabels(this.preferences.getBoolean(SHOW_KEY_LABELS, isShowKeyLabels()));
+    }
+
+    /// Writes the settings to the preferences.
+    private void storeSettings() {
+        this.preferences.put(INSTRUMENT, getInstrument().getKey());
+        this.preferences.putDouble(VOLUME, getVolume());
+        this.preferences.putDouble(BALANCE, getBalance());
+        this.preferences.put(CONCERT_PITCH, getConcertPitch().getKey());
+        this.preferences.putBoolean(SHOW_KEY_LABELS, isShowKeyLabels());
+    }
+
+    /// Finds the item whose key is stored in the preferences.
+    ///
+    /// @param <T>          the type of the items
+    /// @param items        the items to choose from
+    /// @param keyFunction  returns the key of an item
+    /// @param name         the name of the setting
+    /// @param defaultValue the item to use if the setting names none
+    /// @return the item
+    private <T> T find(final List<T> items, final Function<T, String> keyFunction, final String name,
+            final T defaultValue) {
+        final var key = this.preferences.get(name, "");
+        return items.stream().filter(item -> keyFunction.apply(item).equals(key)).findFirst().orElse(defaultValue);
+    }
+
+    /// Reads a number from the preferences.
+    ///
+    /// @param name         the name of the setting
+    /// @param min          the smallest value allowed
+    /// @param max          the largest value allowed
+    /// @param defaultValue the value to use if there is none or it is out of range
+    /// @return the number
+    private double loadNumber(final String name, final double min, final double max, final double defaultValue) {
+        final var value = this.preferences.getDouble(name, defaultValue);
+        return value >= min && value <= max ? value : defaultValue;
     }
 
     /// Starts the note of a key.

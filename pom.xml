@@ -68,7 +68,7 @@
         <!-- JVM options for tests, exec:exec and the packaged launcher (may be empty) -->
         <jvm.options>--enable-native-access=javafx.graphics</jvm.options>
         <!-- additional JVM options for the tests only (may be empty) -->
-        <test.jvm.options/>
+        <test.jvm.options>-Djava.util.prefs.PreferencesFactory=name.ulbricht.synthesizer.InMemoryPreferencesFactory --add-opens name.ulbricht.synthesizer/name.ulbricht.synthesizer=java.prefs</test.jvm.options>
         <!-- Modules for the runtime image: the main module plus service providers it needs -->
         <jlink.modules>${main.module},jdk.localedata</jlink.modules>
         <!-- further jlink options; empty if jvm.options is empty -->

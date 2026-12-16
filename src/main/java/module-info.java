@@ -2,6 +2,7 @@
 module name.ulbricht.synthesizer {
 
     requires java.desktop;
+    requires java.prefs;
     requires javafx.controls;
     requires javafx.fxml;
 

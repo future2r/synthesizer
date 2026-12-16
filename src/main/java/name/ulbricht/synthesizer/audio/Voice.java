@@ -71,6 +71,9 @@ public final class Voice {
 
     /// Starts a note on this voice.
     ///
+    /// The amplitude rises from silence even if the voice still sounds, so that every note has the
+    /// attack of its instrument.
+    ///
     /// @param note       the MIDI note number
     /// @param frequency  the frequency of the fundamental in Hertz
     /// @param instrument the instrument that shapes the sound
@@ -85,6 +88,8 @@ public final class Voice {
 
         final var partials = instrument.getPartials();
         this.partialCount = 0;
+        this.level = 0;
+        this.loudness = 0;
 
         for (var index = 0; index < partials.size() && this.partialCount < MAX_PARTIALS; index++) {
             final var partial = partials.get(index);
@@ -102,6 +107,7 @@ public final class Voice {
             this.levels[this.partialCount] = partial.amplitude();
             this.decayCoefficients[this.partialCount] = toDecayCoefficient(partial.decayTime());
 
+            this.loudness = Math.max(this.loudness, partial.amplitude());
             this.partialCount++;
         }
 
@@ -162,6 +168,9 @@ public final class Voice {
     ///
     /// Used to decide which voice to take away when a note has to be played and none is free. The
     /// stage alone would not tell: a piano note that has almost died is still being held.
+    ///
+    /// A note that is still rising counts as loud as it is about to become. Otherwise the note started
+    /// last would be the quietest one, and the next note would take its voice away before it was heard.
     public double getLoudness() {
         return this.loudness;
     }
@@ -212,7 +221,7 @@ public final class Voice {
         }
 
         final var sample = value * this.level;
-        this.loudness = loudestPartial * this.level;
+        this.loudness = this.stage == Stage.ATTACK ? loudestPartial : loudestPartial * this.level;
 
         // A note whose partials have all died gives its voice back even while the key is still held.
         // Without this a held piano chord would occupy every voice long after it fell silent.

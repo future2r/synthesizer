@@ -55,4 +55,26 @@ class NoteQueueTest {
 
         assertFalse(queue.read());
     }
+
+    @Test
+    void fullQueueDropsTheNewestEvents() {
+        final var queue = new NoteQueue();
+
+        // Nobody reads, and writing must neither block nor overwrite what is already there
+        for (var index = 0; index < 1000; index++) {
+            queue.write(60, index, true);
+        }
+
+        var count = 0;
+        while (queue.read()) {
+            assertEquals(count, queue.getFrequency());
+            count++;
+        }
+        assertEquals(256, count);
+
+        // Once there is room again, it takes events as before
+        queue.write(61, 1, true);
+        assertTrue(queue.read());
+        assertEquals(61, queue.getNote());
+    }
 }

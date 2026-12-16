@@ -2,7 +2,7 @@
 
 Polyphonic additive synthesizer with Java 27 and JavaFX 27, built with FXML and the MVVM pattern.
 
-![Synthesizer: a C major chord on the organ, its partials colored by pitch class above the keyboard with the four pressed keys](docs/screenshot.png)
+![Synthesizer: a C major chord on the organ, its partials colored by note above the keyboard with the four pressed keys](docs/screenshot.png)
 
 The lower part of the window shows the full keyboard of a piano, the upper part holds the settings, and
 between them the sound can be watched. Notes are played with the mouse or, on a device that supports
@@ -35,6 +35,8 @@ that leaves the synthesizer, and what the selected instrument is made of.
 
 Maven itself is provided by the Maven Wrapper.
 
+The application needs an audio output; without one it shows a message and exits. Building and testing do not.
+
 ## Build and run
 
 | Command | Result |
@@ -54,7 +56,7 @@ The picture at the top of this file is rendered without a window and without pla
 | --- | --- |
 | Click a key | Plays its note until the button is released |
 | Drag across the keyboard | Glissando, the note follows the key under the pointer |
-| Touch with several fingers | Plays a chord, every finger holds its own note |
+| Touch with several fingers | Plays a chord, every finger holds its own note; a key held by several fingers sounds until the last one leaves it |
 | Instrument | Selects one of fourteen instruments |
 | Volume | 0 % to 100 % |
 | Balance | Fully left to fully right, snaps to the center |
@@ -65,6 +67,9 @@ The picture at the top of this file is rendered without a window and without pla
 Instrument and concert pitch apply to the notes played from then on. Notes that are already sounding
 keep the sound and the frequency they started with, just as a string that is already vibrating does
 not change when the instrument is retuned.
+
+The settings are stored in the user preferences (`java.util.prefs`, node `name/ulbricht/synthesizer`) when
+the application is closed, and restored at the next start.
 
 The key labels disappear on their own once the window gets too narrow for them to be readable. The
 black keys are much narrower than the white ones, so their labels need a considerably wider window.
@@ -95,16 +100,17 @@ the border between the two white keys they belong between. Two details make this
 Pointer and fingers are tracked on the keyboard as a whole rather than on the individual keys,
 because a drag would otherwise stay with the key it started on and could never reach the next one.
 Every finger is followed by the identifier of its touch point, so several fingers hold several notes.
-The touch events are consumed, because a device that reports touches also derives mouse events from
-them, and an unconsumed touch would play its note twice.
+A device that reports touches also derives mouse events from them. The keyboard ignores the derived ones,
+because a touch would play its note twice otherwise. A key several fingers rest on plays its note
+once and keeps it until the last of them has left.
 
 ## Watching the Sound
 
 Three views share a tab pane between the settings and the keyboard. Only the view of the selected tab
 is redrawn, so a further one costs nothing while nobody looks at it.
 
-**Partials** shows every partial that currently sounds as a line at its own frequency. The picture is
-not computed from the output but read from the synthesizer, which knows the frequency and the level of
+**Partials** shows every partial that currently sounds as a line at its own frequency, within the range
+of human hearing from 20 Hz to 20 kHz. The picture is not computed from the output but read from the synthesizer, which knows the frequency and the level of
 every partial exactly. A transform of the output could not show the same thing: at 48 kHz a 2048 point
 transform has bins 23.4 Hz apart, while the partials of the lowest key are 27.5 Hz apart, so they
 cannot be told apart. Bins fine enough for that need a window of 170 ms, and the sixteenth partial of
@@ -119,12 +125,12 @@ Both scales are logarithmic. Frequency, because every octave should take the sam
 push the lowest five octaves into the leftmost tenth of the width. Level, because a partial at an
 amplitude of 0.05 would otherwise be a pixel above the axis. The second one has a side effect that
 turns out to be the real gain: an exponential decay becomes an even slide, so a decay time can be read
-straight off the picture. The hue of a partial follows its pitch class, so all octaves of one note share
+straight off the picture. The hue of a partial follows the pitch class of its note, so all octaves of one note share
 a color and the partials of a chord stay apart.
 
 **Waveform** shows the samples that were written to the audio output, taken after the limiter, so the
-amplitude ramps, the panning and a clipped chord are all visible. The picture is **triggered** on a rising
-zero crossing of the sum of both channels, refined between the two samples enclosing it, and each pixel
+amplitude ramps, the panning and a clipped chord are all visible. The picture is **triggered** on the
+steepest rising zero crossing of the sum of both channels, refined between the two samples enclosing it, and each pixel
 column shows the minimum and the maximum of the signal across it, sampled at fractional positions that
 keep their distance to the trigger. Without the trigger the curve would jump across the area with every
 frame, because the frame rate is not synchronized with the sound.
@@ -143,7 +149,7 @@ Two mechanisms, because there are two kinds of data, and neither may block the a
 `WaveformBuffer` carries a stream of samples. The writer appends without any memory barrier and makes
 the whole block visible with a single volatile write at the end, so the cost in the render loop is one
 store per block instead of one per sample. Its 4096 frames per channel are enough even for the lowest
-note: at the lowest concert pitch A0 sits at 25.9 Hz, so a full period of look-back is 1855 frames, plus
+note: at the lowest concert pitch A0 sits at 25.9 Hz, so a full period of look-back is 1851 frames, plus
 a 20 ms window of 960 frames.
 
 `SpectrumSnapshot` carries a picture of a state rather than a stream, and that changes what it takes. A
@@ -177,7 +183,8 @@ A few properties of the implementation are load-bearing:
   buffer with a single writer and a single reader. It carries no lock, only two counters: the writer
   fills a slot and publishes it with one volatile write, the reader takes a slot and reports it
   consumed with one volatile write. An array holding the state of every key would have been simpler,
-  but a key pressed and released between two blocks would leave no trace in it.
+  but a key pressed and released between two blocks would leave no trace in it. The release of such a
+  note waits for the next block, so that it is heard.
 * Volume and balance are interpolated per sample, not per block. Applying a new value once per block
   would produce a step every 256 samples, audible as a rasping artifact. A one-pole filter with a
   time constant of 20 ms smooths the change instead.
@@ -217,9 +224,11 @@ to speak of.
 What this cannot express is a noise component: the breath of a flute, the scratch of a bow, a cymbal,
 or the thud of a piano hammer. Noise has no line spectrum and is no sum of sines.
 
-The amplitudes of an instrument are scaled so that the loudest moment of its sound reaches full scale.
+The amplitudes of an instrument are scaled so that the loudest moment of its sound would reach full scale
+if no partial faded. Instruments whose upper partials fade fast stay below it, most of all on low notes: a
+harpsichord reaches about 80 percent on A4 and a third on A1.
 Scaling by the sum of the amplitudes instead would need no measurement, but the partials never reach
-their maximum at the same moment, so a rich instrument would end up at a quarter of full scale and
+their maximum at the same moment, so a rich instrument would end up at about half of full scale and
 selecting another instrument would change the volume rather than the sound.
 
 `SineTable` holds one period of a sine so that it can be looked up instead of computed. This is the
@@ -229,10 +238,12 @@ voice; unlike a table holding a whole waveform it needs no variant per octave.
 
 ### Voices
 
-Up to 16 notes sound at the same time. A note is played on the voice that already carries it, else on
-a free one, else on the quietest one. Taking a voice away from a sounding note is audible as a click,
-because the new note starts its partials at the beginning of their period while the old one was
-somewhere in the middle; choosing the quietest voice keeps that step as small as it can be.
+Up to 16 notes sound at the same time. A note is played on a free voice, else on the
+one that already carries it, else on the quietest one. A note that is repeated while it still sounds fades
+out on its old voice. Taking a voice away from a sounding note can be audible as a click, because it cuts
+off what the voice was playing; choosing the quietest voice keeps that step as small as it can be. A note
+that is still rising counts as loud as it is about to become, so a new note does not silence the one
+struck just before it.
 
 The amplitude of a note is not switched on and off but ramped, with times that belong to the
 instrument: 2 ms for a marimba, 80 ms for a bowed string. Starting a note at full amplitude would
@@ -245,8 +256,8 @@ envelope usually has both. The fading sits in the decay times of the partials in
 there: a piano does not fade as a whole. A voice therefore gives itself back once all of its partials
 have fallen below what a 16 bit sample can represent, whether the key is still held or not.
 
-A single note can never leave the range a sample can hold, but a chord sums up to 16 voices and can.
-The mixed signal is therefore limited before it is scaled to 16 bit.
+A single note can already reach full scale, so a chord, which sums up to 16 voices, can leave the range a
+sample can hold. The mixed signal is therefore limited before it is scaled to 16 bit.
 
 ## Releases
 
@@ -346,8 +357,8 @@ The project is organized as a single-module Maven project:
 * `src/main/java/name/ulbricht/synthesizer/view/` - JavaFX views following the MVVM pattern
     * `MainView` - Loads the view from FXML and hands the loader back
     * `MainViewController` - Binds the controls to the view model
-    * `MainViewModel` - Owns the `Synthesizer`, holds the settings as properties and turns the keys
-      into notes of the right frequency
+    * `MainViewModel` - Owns the `Synthesizer`, holds the settings as properties, stores them, and turns
+      the keys into notes of the right frequency
     * `KeyboardView` - The 88 keys, their layout and the handling of mouse and touch
     * `KeyView` - One key
     * `CanvasView` - Base of the views drawing on a canvas, including the scale of decibels
@@ -356,9 +367,8 @@ The project is organized as a single-module Maven project:
     * `InstrumentView` - Amplitudes and decay curves of the selected instrument
 * `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations, and the
   window icons in `icons/`, generated
-* `src/test/java/` - JUnit tests; none of them needs an audio device or a display, except
-  `ReadmeScreenshotTest` (needs a display), which runs only with `-Dscreenshot=...` and renders
-  `docs/screenshot.png`
+* `src/test/java/` - JUnit tests; none of them needs an audio device or a display.
+  `ReadmeScreenshotTest` runs only with `-Dscreenshot=...` and renders `docs/screenshot.png`
 * `docs/screenshot.png` - The picture at the top of this file, generated
 * `src/packaging/` - The icons for `jpackage`, generated
 * `tools/IconGenerator.java` - Draws the application icon and writes all icon files

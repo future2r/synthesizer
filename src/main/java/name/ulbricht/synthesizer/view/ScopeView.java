@@ -69,6 +69,11 @@ public final class ScopeView extends CanvasView {
     /// The search runs on the sum of both channels, because a single channel falls silent when the sound
     /// is panned fully to the other side, while the sum always carries the full wave.
     ///
+    /// A rich wave crosses zero several times per period, so the steepest crossing is taken. The partials
+    /// of a note all start at phase zero, and where they meet there again, their slopes add up to the
+    /// steepest one the wave can have. Taking the first crossing instead would let the picture jump
+    /// between the crossings of a period, depending on where the samples happen to begin.
+    ///
     /// The crossing is refined between the two samples enclosing it. Rounding to whole samples would
     /// leave the picture trembling by up to one sample, which is close to one pixel.
     ///
@@ -84,16 +89,19 @@ public final class ScopeView extends CanvasView {
             return 0;
         }
 
+        var trigger = 0d;
+        var steepest = 0f;
         var previous = left[0] + right[0];
         for (var index = 0; index < last; index++) {
             final var current = left[index + 1] + right[index + 1];
-            if (previous <= 0 && current > 0) {
-                return index + (double) -previous / (current - previous);
+            if (previous <= 0 && current > 0 && current - previous > steepest) {
+                steepest = current - previous;
+                trigger = index + (double) -previous / steepest;
             }
             previous = current;
         }
 
-        return 0;
+        return trigger;
     }
 
     /// Reads the signal at a fractional position.
@@ -128,7 +136,7 @@ public final class ScopeView extends CanvasView {
 
     /// Draws the samples of one channel.
     ///
-    /// One pixel column covers more than one sample, so the column shows the minimum and the maximum of
+    /// One pixel column can cover more than one sample, so the column shows the minimum and the maximum of
     /// the signal across it. Picking a single sample per column instead would undersample the signal and
     /// paint a misleading picture at high frequencies.
     ///

@@ -90,8 +90,8 @@ public abstract class CanvasView extends Region {
 
     /// Draws a vertical line that covers whole pixels.
     ///
-    /// A line on a whole coordinate straddles two pixel columns and comes out two pixels wide and pale,
-    /// so it is offset by half a pixel.
+    /// A line of an odd width on a whole coordinate straddles two pixel columns at its edges, which come
+    /// out pale, so it is offset by half a pixel.
     ///
     /// @param graphics the graphics to draw on
     /// @param x        the position of the line
@@ -99,7 +99,7 @@ public abstract class CanvasView extends Region {
     /// @param toY      the lower end
     protected static void strokeVerticalLine(final GraphicsContext graphics, final double x, final double fromY,
             final double toY) {
-        final var pixel = Math.floor(x) + 0.5;
+        final var pixel = Math.floor(x) + graphics.getLineWidth() % 2 / 2;
         graphics.strokeLine(pixel, fromY, pixel, toY);
     }
 }

@@ -104,12 +104,17 @@ public record Partial(double ratio, double amplitude, double decayTime) {
         return values(ratios, amplitudes, new double[ratios.length]);
     }
 
-    /// Scales the amplitudes so that the loudest moment of the sound reaches full scale.
+    /// Scales the amplitudes so that the loudest moment of the sound would reach full scale if no partial
+    /// faded.
     ///
     /// Scaling by the sum of the amplitudes instead would guarantee the same without any search, but
     /// it would make a rich instrument audibly quieter than a plain sine, because the partials never
     /// reach their maximum at the same moment. Selecting another instrument would then change the
     /// volume, which is why the loudest moment is measured rather than bounded.
+    ///
+    /// The decay times are left out, because their effect depends on the note: the lower it is, the more of
+    /// the upper partials has gone before they meet. Instruments whose partials fade fast therefore stay
+    /// below full scale, most of all on low notes.
     ///
     /// The search covers a limited stretch of time, so partials with ratios that never quite meet can
     /// still exceed full scale later. That case is covered by the limiter in [Synthesizer], which a

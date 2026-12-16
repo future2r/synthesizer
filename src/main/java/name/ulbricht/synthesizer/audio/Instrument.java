@@ -7,10 +7,6 @@ import java.util.List;
 /// Every periodic sound is a sum of sines, so this is not a simplification but the general case: a
 /// list of partials with their frequency ratios, amplitudes and decay times covers an organ as well as
 /// a bell. Adding an instrument means adding numbers, not code.
-///
-/// The interface deliberately says nothing about how a note is rendered. That leaves room for an
-/// instrument that follows a different method altogether, a plucked string modelled as a delay line
-/// for instance, which could never be described as a sum of sines.
 public interface Instrument {
 
     /// {@return the key of the display name in the resource bundle}

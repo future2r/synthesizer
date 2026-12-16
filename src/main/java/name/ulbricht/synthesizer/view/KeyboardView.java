@@ -2,6 +2,7 @@ package name.ulbricht.synthesizer.view;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.IntConsumer;
@@ -33,8 +34,11 @@ public final class KeyboardView extends Region {
     /// Smallest width in pixels a white key is given.
     private static final double MIN_KEY_WIDTH = 16;
 
-    /// Smallest width in pixels a key needs before its name fits on it.
-    private static final double MIN_NAME_WIDTH = 18;
+    /// Smallest width in pixels a white key needs before its name fits on it.
+    private static final double MIN_WHITE_NAME_WIDTH = 18;
+
+    /// Smallest width in pixels a black key needs before its name, which is longer, fits on it.
+    private static final double MIN_BLACK_NAME_WIDTH = 24;
 
     /// Height of the keyboard in pixels if nothing else is given.
     private static final double DEFAULT_HEIGHT = 180;
@@ -123,13 +127,8 @@ public final class KeyboardView extends Region {
     ///
     /// Called before the application closes, so that no note keeps sounding.
     public void releaseAllNotes() {
-        if (this.mouseKey != null) {
-            releaseKey(this.mouseKey);
-            this.mouseKey = null;
-        }
-
-        this.touchedKeys.values().forEach(this::releaseKey);
-        this.touchedKeys.clear();
+        setMouseKey(null);
+        List.copyOf(this.touchedKeys.keySet()).forEach(id -> setTouchKey(id, null));
     }
 
     /// Lays the keys out across the full width of the keyboard.
@@ -152,8 +151,8 @@ public final class KeyboardView extends Region {
         final var blackWidth = whiteWidth * BLACK_KEY_WIDTH_RATIO;
         final var blackHeight = Math.round(height * BLACK_KEY_HEIGHT_RATIO);
 
-        final var showWhiteNames = isShowLabels() && whiteWidth >= MIN_NAME_WIDTH;
-        final var showBlackNames = isShowLabels() && blackWidth >= MIN_NAME_WIDTH;
+        final var showWhiteNames = isShowLabels() && whiteWidth >= MIN_WHITE_NAME_WIDTH;
+        final var showBlackNames = isShowLabels() && blackWidth >= MIN_BLACK_NAME_WIDTH;
 
         var whiteIndex = 0;
 
@@ -181,7 +180,7 @@ public final class KeyboardView extends Region {
     ///
     /// @param event the mouse event
     private void onMousePressed(final MouseEvent event) {
-        // A device that reports touches also sends mouse events derived from them unless they are
+        // A device that reports touches also sends mouse events derived from them, even if the touches are
         // consumed. Ignoring the derived ones keeps a touch from playing its note twice.
         if (event.isSynthesized()) {
             return;
@@ -211,7 +210,10 @@ public final class KeyboardView extends Region {
             return;
         }
 
-        setMouseKey(null);
+        // The note lasts as long as any button is held
+        if (!event.isPrimaryButtonDown() && !event.isMiddleButtonDown() && !event.isSecondaryButtonDown()) {
+            setMouseKey(null);
+        }
         event.consume();
     }
 
@@ -250,19 +252,16 @@ public final class KeyboardView extends Region {
     ///
     /// @param key the key the mouse rests on, or `null` if it rests on none
     private void setMouseKey(final KeyView key) {
-        if (this.mouseKey == key) {
+        final var previous = this.mouseKey;
+        if (previous == key) {
             return;
         }
 
-        if (this.mouseKey != null) {
-            releaseKey(this.mouseKey);
-        }
+        this.mouseKey = null;
+        releaseKey(previous);
 
+        pressKey(key);
         this.mouseKey = key;
-
-        if (key != null) {
-            pressKey(key);
-        }
     }
 
     /// Moves one finger from the key it played to another one.
@@ -275,30 +274,43 @@ public final class KeyboardView extends Region {
             return;
         }
 
-        if (previous != null) {
-            releaseKey(previous);
-        }
+        this.touchedKeys.remove(id);
+        releaseKey(previous);
 
+        pressKey(key);
         if (key != null) {
             this.touchedKeys.put(id, key);
-            pressKey(key);
-        } else {
-            this.touchedKeys.remove(id);
         }
     }
 
-    /// Starts the note of a key.
+    /// Returns whether the mouse or a finger rests on a key.
     ///
     /// @param key the key
+    /// @return `true` if the key is held
+    private boolean isHeld(final KeyView key) {
+        return this.mouseKey == key || this.touchedKeys.containsValue(key);
+    }
+
+    /// Starts the note of a key, unless the key is held already.
+    ///
+    /// @param key the key, or `null` for none
     private void pressKey(final KeyView key) {
+        if (key == null || isHeld(key)) {
+            return;
+        }
+
         key.setActive(true);
         this.onNoteOn.accept(key.getNote());
     }
 
-    /// Releases the note of a key.
+    /// Releases the note of a key, unless the key is still held.
     ///
-    /// @param key the key
+    /// @param key the key, or `null` for none
     private void releaseKey(final KeyView key) {
+        if (key == null || isHeld(key)) {
+            return;
+        }
+
         key.setActive(false);
         this.onNoteOff.accept(key.getNote());
     }

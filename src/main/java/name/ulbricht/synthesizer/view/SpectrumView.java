@@ -5,7 +5,8 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.TextAlignment;
 import name.ulbricht.synthesizer.Messages;
 
-/// Draws every partial that currently sounds as a line at its own frequency.
+/// Draws every partial that currently sounds as a line at its own frequency, within the range of human
+/// hearing from 20 Hz to 20 kHz.
 ///
 /// The picture is not computed from the output but read from the synthesizer itself, which knows the
 /// frequency and the level of every partial exactly. A transform of the output could not show the same:
@@ -88,10 +89,7 @@ public final class SpectrumView extends CanvasView {
         }
 
         final var count = this.viewModel.readSpectrum(this.notes, this.frequencies, this.levels);
-        if (count == 0) {
-            drawHint(graphics, width, height);
-            return;
-        }
+        var empty = true;
 
         graphics.setLineWidth(PARTIAL_WIDTH);
 
@@ -108,9 +106,14 @@ public final class SpectrumView extends CanvasView {
 
             graphics.setStroke(toColor(this.notes[index]));
             strokeVerticalLine(graphics, toX(frequency, width), y, height);
+            empty = false;
         }
 
         graphics.setLineWidth(1);
+
+        if (empty) {
+            drawHint(graphics, width, height);
+        }
     }
 
     /// Draws the grid of both scales together with their labels.
@@ -141,11 +144,12 @@ public final class SpectrumView extends CanvasView {
             graphics.strokeLine(0, y, width, y);
 
             graphics.setFill(LABEL_COLOR);
-            graphics.fillText("%.0f dB".formatted(decibels), LABEL_MARGIN, y - LABEL_MARGIN);
+            // Below its line, because the line at full scale runs along the upper edge
+            graphics.fillText("%.0f dB".formatted(decibels), LABEL_MARGIN, y + graphics.getFont().getSize());
         }
     }
 
-    /// Draws the hint shown while nothing sounds.
+    /// Draws the hint shown while there is no partial to see.
     ///
     /// Without it an empty area looks like a defect rather than like silence.
     ///

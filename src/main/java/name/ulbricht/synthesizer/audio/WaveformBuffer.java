@@ -7,8 +7,8 @@ package name.ulbricht.synthesizer.audio;
 /// memory barrier and calls [#publish()] once per block. Only that single volatile write makes the
 /// block visible to the reader, so the cost per block is one store rather than one store per sample.
 ///
-/// The capacity is several times the window a reader asks for, so the writer cannot catch up with a
-/// reader in the middle of a copy. The remaining race is benign: at worst a single frame of the
+/// The capacity exceeds the window a reader asks for by several blocks, so the writer cannot catch up
+/// with a reader in the middle of a copy. The remaining race is benign: at worst a single frame of the
 /// display mixes samples from two blocks.
 public final class WaveformBuffer {
 

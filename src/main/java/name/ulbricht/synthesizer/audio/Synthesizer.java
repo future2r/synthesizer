@@ -1,5 +1,7 @@
 package name.ulbricht.synthesizer.audio;
 
+import java.util.concurrent.locks.LockSupport;
+
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineUnavailableException;
@@ -12,8 +14,9 @@ import javax.sound.sampled.SourceDataLine;
 /// loop neither allocates memory nor acquires locks nor performs any I/O other than writing to the
 /// line, because a stalled render loop is immediately audible as a dropout.
 ///
-/// Notes, instrument, volume and balance can be changed at any time from any thread. Notes travel
-/// through the [NoteQueue], the remaining parameters through volatile fields. Volume and balance are
+/// Notes, instrument, volume and balance can be changed at any time. Notes travel through the
+/// [NoteQueue] and therefore have to come from a single thread, the remaining parameters through
+/// volatile fields, which any thread may set. Volume and balance are
 /// not applied instantly but approached with a short glide, so that a jumping parameter does not
 /// produce an audible step.
 public final class Synthesizer implements AutoCloseable {
@@ -33,6 +36,9 @@ public final class Synthesizer implements AutoCloseable {
     /// Frames rendered per block. At 48 kHz this is about 5.3 ms of audio.
     static final int BLOCK_FRAMES = 256;
 
+    /// Time in nanoseconds one block takes to play.
+    private static final long BLOCK_TIME = (long) (BLOCK_FRAMES / SAMPLE_RATE * 1_000_000_000);
+
     /// Number of blocks the line buffers, which defines the output latency.
     private static final int LINE_BLOCKS = 4;
 
@@ -50,6 +56,10 @@ public final class Synthesizer implements AutoCloseable {
     /// Three times [#SMOOTHING_TIME], which leaves about five percent of the amplitude. Closing on a
     /// sounding note without this pause would cut the signal off and be heard as a click.
     private static final long FADE_OUT_TIME = 60;
+
+    /// Time in milliseconds the render thread is given to end. It needs a few blocks at most, unless the
+    /// audio device no longer takes any data.
+    private static final long STOP_TIME = 1000;
 
     /// Largest amplitude of a signed 16 bit sample.
     private static final double SAMPLE_SCALE = Short.MAX_VALUE;
@@ -77,6 +87,9 @@ public final class Synthesizer implements AutoCloseable {
 
     /// Number of notes started so far. Touched by the render thread only.
     private long noteCounter;
+
+    /// Whether the event read last still has to be applied. Touched by the render thread only.
+    private boolean eventPending;
 
     private volatile boolean running;
 
@@ -108,12 +121,14 @@ public final class Synthesizer implements AutoCloseable {
             return;
         }
 
-        try {
-            this.line = AudioSystem.getSourceDataLine(FORMAT);
-            this.line.open(FORMAT, LINE_BLOCKS * BLOCK_FRAMES * BYTES_PER_FRAME);
-        } catch (final LineUnavailableException ex) {
-            throw new IllegalStateException("Audio output is not available", ex);
-        }
+        start(openLine(FORMAT));
+    }
+
+    /// Starts rendering to an open line.
+    ///
+    /// @param output the line, which is closed by [#close()]
+    void start(final SourceDataLine output) {
+        this.line = output;
         this.line.start();
 
         this.running = true;
@@ -124,6 +139,22 @@ public final class Synthesizer implements AutoCloseable {
         this.thread.start();
     }
 
+    /// Opens an output line.
+    ///
+    /// @param format the audio format of the line
+    /// @return the line, open but not started
+    /// @throws IllegalStateException if there is no such line or it is in use
+    static SourceDataLine openLine(final AudioFormat format) {
+        try {
+            final var line = AudioSystem.getSourceDataLine(format);
+            line.open(format, LINE_BLOCKS * BLOCK_FRAMES * BYTES_PER_FRAME);
+            return line;
+        } catch (final LineUnavailableException | IllegalArgumentException ex) {
+            // Without any matching audio device the line is not unavailable but an illegal argument
+            throw new IllegalStateException("Audio output is not available", ex);
+        }
+    }
+
     /// Stops rendering and releases the audio output.
     @Override
     public void close() {
@@ -132,6 +163,7 @@ public final class Synthesizer implements AutoCloseable {
         }
 
         // Let the render thread fade the output out before it is asked to stop
+        final var volume = this.targetVolume;
         this.targetVolume = 0;
         try {
             Thread.sleep(FADE_OUT_TIME);
@@ -142,15 +174,21 @@ public final class Synthesizer implements AutoCloseable {
         this.running = false;
 
         try {
-            this.thread.join();
+            this.thread.join(STOP_TIME);
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
 
-        // Let the buffered audio finish, otherwise closing cuts the sound off with a click
-        this.line.drain();
+        // Let the buffered audio finish, otherwise closing cuts the sound off with a click. A device that
+        // keeps the render thread from ending would never finish it; stopping the line ends that write.
+        if (!this.thread.isAlive()) {
+            this.line.drain();
+        }
         this.line.stop();
         this.line.close();
+
+        // For the next start
+        this.targetVolume = volume;
     }
 
     /// Starts a note.
@@ -197,7 +235,13 @@ public final class Synthesizer implements AutoCloseable {
 
         while (this.running) {
             renderBlock(block);
-            this.line.write(block, 0, block.length);
+            final var written = this.line.write(block, 0, block.length);
+
+            // A device that fails, because it was unplugged for instance, no longer sets the pace. The loop
+            // keeps it on its own then, instead of occupying a processor.
+            if (written < block.length && this.running) {
+                LockSupport.parkNanos(BLOCK_TIME);
+            }
         }
     }
 
@@ -271,39 +315,63 @@ public final class Synthesizer implements AutoCloseable {
     /// The instrument is read here rather than in the render loop, so that a note keeps the sound it
     /// was started with. That matches the concert pitch, which is also fixed when the note begins:
     /// retuning an instrument does not change a string that is already vibrating.
+    ///
+    /// A note that is started and released between two blocks would end before its first frame. Its
+    /// release and everything behind it therefore wait for the next block, so that it is heard.
     private void applyNoteEvents() {
-        while (this.noteQueue.read()) {
+        final var firstNewNote = this.noteCounter;
+
+        while (this.eventPending || this.noteQueue.read()) {
+            this.eventPending = false;
+
             if (this.noteQueue.isNoteOn()) {
+                // A note that is played again fades out on its old voice while the new one begins
+                releaseVoices(this.noteQueue.getNote());
                 findVoice(this.noteQueue.getNote()).start(this.noteQueue.getNote(), this.noteQueue.getFrequency(),
                         this.targetInstrument, this.noteCounter++);
+            } else if (isStartedSince(this.noteQueue.getNote(), firstNewNote)) {
+                this.eventPending = true;
+                return;
             } else {
                 releaseVoices(this.noteQueue.getNote());
             }
         }
     }
 
+    /// Returns whether a note has been started recently.
+    ///
+    /// @param note the MIDI note number
+    /// @param age  the age of the first voice that counts as recent
+    /// @return `true` if a voice of that age or a later one plays the note
+    private boolean isStartedSince(final int note, final long age) {
+        for (final var voice : this.voices) {
+            if (voice.getNote() == note && voice.getAge() >= age) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Returns the voice a note is played on.
     ///
-    /// A voice already carrying that note is preferred, so that a repeated note continues on the same
-    /// voice instead of sounding twice. Otherwise a free voice is taken.
-    ///
-    /// Only if all voices sound, one has to be taken away from its note, and that is audible as a
-    /// click: the new note starts its partials at the beginning of their period while the old one was
-    /// somewhere in the middle. The quietest voice is chosen so that this step is as small as it can
-    /// be, and among equally loud ones the one sounding longest.
+    /// A free voice is preferred. Only if all voices sound, one has to be taken away from its note, and
+    /// that can be audible as a click, because it cuts off what the voice was playing. A voice already
+    /// carrying the same note is taken first, since no other note is lost then. Otherwise the quietest
+    /// voice is chosen so that the step is as small as it can be, and among equally loud ones the one
+    /// sounding longest.
     ///
     /// @param note the MIDI note number
     /// @return the voice to play the note on
     private Voice findVoice(final int note) {
-        Voice free = null;
+        Voice repeated = null;
         var quietest = this.voices[0];
 
         for (final var voice : this.voices) {
-            if (voice.getNote() == note) {
+            if (voice.isFree()) {
                 return voice;
             }
-            if (free == null && voice.isFree()) {
-                free = voice;
+            if (voice.getNote() == note) {
+                repeated = voice;
             }
             if (voice.getLoudness() < quietest.getLoudness()
                     || (voice.getLoudness() == quietest.getLoudness() && voice.getAge() < quietest.getAge())) {
@@ -311,7 +379,7 @@ public final class Synthesizer implements AutoCloseable {
             }
         }
 
-        return free != null ? free : quietest;
+        return repeated != null ? repeated : quietest;
     }
 
     /// Lets every voice carrying the given note fade out.

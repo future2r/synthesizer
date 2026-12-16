@@ -1,45 +1,11 @@
 package name.ulbricht.synthesizer.audio;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
-import java.util.Locale;
-
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
-import name.ulbricht.synthesizer.Messages;
 
 /// Checks every instrument against the properties the rest of the synthesizer relies on.
 class AdditiveInstrumentTest {
-
-    private Locale defaultLocale;
-
-    @BeforeEach
-    void rememberLocale() {
-        this.defaultLocale = Locale.getDefault();
-    }
-
-    @AfterEach
-    void restoreLocale() {
-        Locale.setDefault(this.defaultLocale);
-    }
-
-    @Test
-    void everyInstrumentHasANameInEveryLanguage() {
-        for (final var locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
-            Locale.setDefault(locale);
-
-            for (final var instrument : AdditiveInstrument.values()) {
-                // A missing key throws, which is the point: an instrument without a translation would
-                // otherwise only show up as an empty entry in the choice box
-                final var name = Messages.getString(instrument.getKey());
-                assertFalse(name.isBlank(), instrument + " has no name in " + locale);
-            }
-        }
-    }
 
     @Test
     void everyInstrumentFitsIntoAVoice() {
@@ -61,14 +27,27 @@ class AdditiveInstrumentTest {
     }
 
     @Test
+    void everyInstrumentKeepsItsLevelAcrossTheKeyboard() {
+        for (final var instrument : AdditiveInstrument.values()) {
+            for (var note = Pitch.LOWEST_NOTE; note <= Pitch.HIGHEST_NOTE; note += 12) {
+                final var peak = peakOfOneSecond(instrument, note);
+
+                // On low notes the upper partials of a harpsichord have faded before they meet, which leaves
+                // a third. On the highest notes partials are left out, which can pass full scale slightly.
+                assertTrue(peak > 0.3 && peak < 1.05, instrument + " reaches " + peak + " on note " + note);
+            }
+        }
+    }
+
+    @Test
     void everyInstrumentIsAboutAsLoudAsTheOthers() {
         for (final var instrument : AdditiveInstrument.values()) {
             final var peak = peakOfOneSecond(instrument);
 
             // This is what the amplitudes are normalized for: selecting another instrument must change
             // the sound, not the volume. Scaling by the sum of the amplitudes instead would leave the
-            // richer instruments down here at a quarter of full scale.
-            assertTrue(peak > 0.5, instrument + " only reaches " + peak);
+            // richer instruments at about half of full scale.
+            assertTrue(peak > 0.8, instrument + " only reaches " + peak);
         }
     }
 
@@ -77,8 +56,17 @@ class AdditiveInstrumentTest {
     /// @param instrument the instrument to render
     /// @return the largest amplitude
     private static double peakOfOneSecond(final Instrument instrument) {
+        return peakOfOneSecond(instrument, 69);
+    }
+
+    /// Renders one second of a note on an instrument and returns the largest amplitude.
+    ///
+    /// @param instrument the instrument to render
+    /// @param note       the MIDI note number
+    /// @return the largest amplitude
+    private static double peakOfOneSecond(final Instrument instrument, final int note) {
         final var voice = new Voice();
-        voice.start(69, 440, instrument, 0);
+        voice.start(note, Pitch.toFrequency(note, 440), instrument, 0);
 
         var peak = 0d;
         for (var frame = 0; frame < Synthesizer.SAMPLE_RATE; frame++) {

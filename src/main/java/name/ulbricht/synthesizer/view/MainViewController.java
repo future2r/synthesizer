@@ -127,7 +127,14 @@ public final class MainViewController {
         this.redrawTimer.start();
     }
 
-    /// Stops all sound and releases the audio output.
+    /// Opens the audio output and starts rendering.
+    ///
+    /// @throws IllegalStateException if the audio output is not available
+    public void start() {
+        this.viewModel.start();
+    }
+
+    /// Stores the settings, stops all sound and releases the audio output.
     public void close() {
         this.redrawTimer.stop();
 

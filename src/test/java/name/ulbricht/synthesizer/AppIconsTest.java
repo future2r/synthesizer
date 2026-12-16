@@ -17,10 +17,14 @@ import java.util.List;
 
 import javax.imageio.ImageIO;
 
+import javafx.stage.Stage;
+
 import org.junit.jupiter.api.Test;
 
+import name.ulbricht.synthesizer.view.HeadlessToolkit;
+
 /// Checks the icons written by `tools/IconGenerator.java`: the window icons in the resources and the icons
-/// for jpackage in `src/packaging`. All of them are read with `ImageIO`, so no display is needed.
+/// for jpackage in `src/packaging`.
 class AppIconsTest {
 
     private static final Path PACKAGING = Path.of("src/packaging");
@@ -39,13 +43,13 @@ class AppIconsTest {
     }
 
     @Test
-    void windowsGetTheIconInEverySize() {
-        // Creating the JavaFX images would need the toolkit, so the resources they are loaded from are checked
-        final var names = AppIcons.resources().stream()
-                .map(resource -> resource.getPath().substring(resource.getPath().lastIndexOf('/') + 1))
-                .toList();
-        assertEquals(List.of("app-16.png", "app-20.png", "app-24.png", "app-32.png", "app-40.png", "app-48.png",
-                "app-64.png", "app-128.png", "app-256.png"), names);
+    void stageGetsTheIconInEverySize() throws Exception {
+        final var widths = HeadlessToolkit.call(() -> {
+            final var stage = new Stage();
+            AppIcons.apply(stage);
+            return stage.getIcons().stream().map(icon -> (int) icon.getWidth()).toList();
+        });
+        assertEquals(List.of(16, 20, 24, 32, 40, 48, 64, 128, 256), widths);
     }
 
     @Test

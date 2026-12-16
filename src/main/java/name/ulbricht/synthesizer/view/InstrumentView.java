@@ -55,7 +55,8 @@ public final class InstrumentView extends CanvasView {
         }
 
         final var partials = this.instrument.getPartials();
-        final var panelHeight = (height - GAP) / 2;
+        // One pixel is left for the axis below the lower panel
+        final var panelHeight = (height - 1 - GAP) / 2;
 
         drawAmplitudes(graphics, 0, width, panelHeight, partials);
         drawDecays(graphics, panelHeight + GAP, width, panelHeight, partials);
