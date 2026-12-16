@@ -27,6 +27,10 @@ public final class WaveformBuffer {
     /// Frames visible to a reader.
     private volatile long published;
 
+    /// Creates an empty buffer.
+    public WaveformBuffer() {
+    }
+
     /// {@return the number of frames the buffer holds per channel}
     public static int getCapacity() {
         return CAPACITY;

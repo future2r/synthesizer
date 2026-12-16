@@ -36,6 +36,10 @@ public final class SpectrumSnapshot {
     /// Buffer the reader may use, or -1 while nothing has been published yet.
     private volatile int readable = -1;
 
+    /// Creates a snapshot to which nothing has been published yet.
+    public SpectrumSnapshot() {
+    }
+
     /// {@return the number of partials the snapshot can hold}
     public static int getCapacity() {
         return CAPACITY;

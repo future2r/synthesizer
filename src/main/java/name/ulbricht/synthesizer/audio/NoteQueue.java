@@ -32,6 +32,10 @@ public final class NoteQueue {
     private double frequency;
     private boolean noteOn;
 
+    /// Creates an empty queue.
+    public NoteQueue() {
+    }
+
     /// Appends an event.
     ///
     /// Called by the user interface thread.

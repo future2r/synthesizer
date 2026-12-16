@@ -65,6 +65,10 @@ public final class Voice {
     private Stage stage = Stage.IDLE;
     private long age;
 
+    /// Creates a silent voice that is not in use.
+    public Voice() {
+    }
+
     /// Starts a note on this voice.
     ///
     /// @param note       the MIDI note number

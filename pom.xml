@@ -321,6 +321,10 @@
                     <doclint>all</doclint>
                     <failOnWarnings>true</failOnWarnings>
                     <quiet>true</quiet>
+                    <!-- also packages the module does not export -->
+                    <additionalOptions>
+                        <additionalOption>--show-packages=all</additionalOption>
+                    </additionalOptions>
                 </configuration>
                 <executions>
                     <execution>
@@ -507,7 +511,6 @@
                                 <configuration>
                                     <executable>jlink</executable>
                                     <!-- one string, so that an empty ${jlink.options} adds no argument -->
-                                    <arguments combine.self="override"/>
                                     <commandlineArgs>--module-path "${project.build.directory}/modules${path.separator}${project.build.outputDirectory}" --add-modules ${jlink.modules} ${jlink.options} --strip-debug --no-header-files --no-man-pages --output "${project.build.directory}/image"</commandlineArgs>
                                 </configuration>
                             </execution>
@@ -520,7 +523,6 @@
                                 <configuration>
                                     <executable>jpackage</executable>
                                     <!-- one string, so that empty ${app.icon.args} and ${app.content.args} add no argument -->
-                                    <arguments combine.self="override"/>
                                     <commandlineArgs>--type app-image --name "${app.name}" --app-version ${app.version} --description "${project.description}" ${app.icon.args} ${app.content.args} --runtime-image "${project.build.directory}/image" --module ${main.module}/${main.class} --dest "${project.build.directory}/dist"</commandlineArgs>
                                 </configuration>
                             </execution>
