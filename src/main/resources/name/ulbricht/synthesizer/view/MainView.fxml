@@ -3,12 +3,14 @@
 <?import java.net.URL?>
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ChoiceBox?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Slider?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 <?import name.ulbricht.synthesizer.view.InstrumentView?>
 <?import name.ulbricht.synthesizer.view.KeyboardView?>
@@ -35,9 +37,19 @@
         <FlowPane styleClass="settings-pane">
 
             <VBox styleClass="setting">
+                <Label fx:id="soundSourceLabel" text="%settings.soundSource" mnemonicParsing="true" />
+                <ChoiceBox fx:id="soundSourceChoiceBox" items="${viewModel.soundSources}"
+                    maxWidth="Infinity" />
+            </VBox>
+
+            <!-- Either the instruments of the additive synthesizer or the programs of a MIDI device are
+                 shown, depending on the sound source -->
+            <VBox styleClass="setting">
                 <Label fx:id="instrumentLabel" text="%settings.instrument" mnemonicParsing="true" />
                 <ChoiceBox fx:id="instrumentChoiceBox" items="${viewModel.instruments}"
                     maxWidth="Infinity" />
+                <ComboBox fx:id="midiProgramComboBox" items="${viewModel.midiPrograms}"
+                    visibleRowCount="16" maxWidth="Infinity" />
             </VBox>
 
             <VBox styleClass="setting">
@@ -69,27 +81,37 @@
 
     <center>
 
-        <!-- One card per view. Only the visible one is redrawn, so a further view costs nothing
-             while it is not being looked at. -->
-        <TabPane fx:id="viewTabPane" tabClosingPolicy="UNAVAILABLE" minHeight="140">
-            <tabs>
-                <Tab text="%view.spectrum">
-                    <content>
-                        <SpectrumView fx:id="spectrumView" />
-                    </content>
-                </Tab>
-                <Tab text="%view.scope">
-                    <content>
-                        <ScopeView fx:id="scopeView" />
-                    </content>
-                </Tab>
-                <Tab text="%view.instrument">
-                    <content>
-                        <InstrumentView fx:id="instrumentView" />
-                    </content>
-                </Tab>
-            </tabs>
-        </TabPane>
+        <!-- The views show what the additive synthesizer renders. A MIDI device plays on its own audio
+             output, so while one is selected the views give way to a hint. -->
+        <StackPane>
+
+            <!-- One card per view. Only the visible one is redrawn, so a further view costs nothing
+                 while it is not being looked at. Hidden, it still takes its space, so the window
+                 keeps its layout when the sound source changes. -->
+            <TabPane fx:id="viewTabPane" tabClosingPolicy="UNAVAILABLE" minHeight="140">
+                <tabs>
+                    <Tab text="%view.spectrum">
+                        <content>
+                            <SpectrumView fx:id="spectrumView" />
+                        </content>
+                    </Tab>
+                    <Tab text="%view.scope">
+                        <content>
+                            <ScopeView fx:id="scopeView" />
+                        </content>
+                    </Tab>
+                    <Tab text="%view.instrument">
+                        <content>
+                            <InstrumentView fx:id="instrumentView" />
+                        </content>
+                    </Tab>
+                </tabs>
+            </TabPane>
+
+            <Label fx:id="midiHintLabel" styleClass="midi-hint" text="%view.midi" wrapText="true"
+                maxWidth="Infinity" maxHeight="Infinity" />
+
+        </StackPane>
 
     </center>
 

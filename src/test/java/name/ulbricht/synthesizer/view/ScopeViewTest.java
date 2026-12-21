@@ -3,6 +3,8 @@ package name.ulbricht.synthesizer.view;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import javafx.scene.image.Image;
 
 import org.junit.jupiter.api.Test;
@@ -107,7 +109,7 @@ class ScopeViewTest {
     void everyChannelHasItsOwnCurve() throws Exception {
         InMemoryPreferencesFactory.reset();
         final var synthesizer = new Synthesizer();
-        final var viewModel = new MainViewModel(synthesizer);
+        final var viewModel = new MainViewModel(synthesizer, List.of());
         viewModel.setVolume(0.8);
         viewModel.setBalance(-1);
         viewModel.noteOn(69);
@@ -131,7 +133,7 @@ class ScopeViewTest {
     void waveStandsStill() throws Exception {
         InMemoryPreferencesFactory.reset();
         final var synthesizer = new Synthesizer();
-        final var viewModel = new MainViewModel(synthesizer);
+        final var viewModel = new MainViewModel(synthesizer, List.of());
         viewModel.setVolume(0.8);
         viewModel.noteOn(69);
         SynthesizerRendering.render(synthesizer, 0.3);

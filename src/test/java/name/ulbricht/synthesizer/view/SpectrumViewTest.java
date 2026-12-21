@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import javafx.scene.image.Image;
 
 import org.junit.jupiter.api.Test;
@@ -79,7 +81,7 @@ class SpectrumViewTest {
     void partialsCarryTheColorOfTheirPitchClass() throws Exception {
         InMemoryPreferencesFactory.reset();
         final var synthesizer = new Synthesizer();
-        final var viewModel = new MainViewModel(synthesizer);
+        final var viewModel = new MainViewModel(synthesizer, List.of());
         viewModel.noteOn(60);
         viewModel.noteOn(64);
         viewModel.noteOn(72);
@@ -95,7 +97,7 @@ class SpectrumViewTest {
     void partialHasSharpEdges() throws Exception {
         InMemoryPreferencesFactory.reset();
         final var synthesizer = new Synthesizer();
-        final var viewModel = new MainViewModel(synthesizer);
+        final var viewModel = new MainViewModel(synthesizer, List.of());
         viewModel.noteOn(69);
         SynthesizerRendering.render(synthesizer, 0.1);
 
@@ -114,7 +116,7 @@ class SpectrumViewTest {
     void hintIsShownWhileThereIsNothingToSee() throws Exception {
         InMemoryPreferencesFactory.reset();
         final var synthesizer = new Synthesizer();
-        final var viewModel = new MainViewModel(synthesizer);
+        final var viewModel = new MainViewModel(synthesizer, List.of());
         viewModel.setInstrument(AdditiveInstrument.CHURCH_BELL);
         assertTrue(hasHint(draw(viewModel)), "nothing has been played");
 

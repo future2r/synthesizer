@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import name.ulbricht.synthesizer.audio.AdditiveInstrument;
 import name.ulbricht.synthesizer.audio.ConcertPitch;
+import name.ulbricht.synthesizer.audio.MidiProgram;
 
 /// Checks the translations. The files are read directly, because a resource bundle falls back to English
 /// for a text that is missing in German and would hide the gap.
@@ -33,11 +34,14 @@ class MessagesTest {
     }
 
     @Test
-    void everyInstrumentAndConcertPitchHasAName() throws IOException {
+    void everyInstrumentProgramAndConcertPitchHasAName() throws IOException {
         final var keys = load("messages.properties").stringPropertyNames();
 
         for (final var instrument : AdditiveInstrument.values()) {
             assertTrue(keys.contains(instrument.getKey()), instrument + " has no name");
+        }
+        for (final var program : MidiProgram.getAll()) {
+            assertTrue(keys.contains(program.getKey()), program + " has no name");
         }
         for (final var concertPitch : ConcertPitch.values()) {
             assertTrue(keys.contains(concertPitch.getKey()), concertPitch + " has no name");
@@ -56,7 +60,7 @@ class MessagesTest {
                     assertTrue(mnemonics.add(Character.toUpperCase(text.charAt(position + 1))), file + ": " + text);
                 }
             }
-            assertEquals(5, mnemonics.size(), file);
+            assertEquals(6, mnemonics.size(), file);
         }
     }
 

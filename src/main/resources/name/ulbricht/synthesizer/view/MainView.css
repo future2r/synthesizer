@@ -17,6 +17,15 @@
     -fx-background-color: #fbfbfb;
 }
 
+/* Takes the place of the views while a MIDI device plays */
+.midi-hint {
+    -fx-background-color: #fbfbfb;
+    -fx-alignment: center;
+    -fx-text-alignment: center;
+    -fx-text-fill: #707070;
+    -fx-padding: 12px;
+}
+
 .keyboard {
     -fx-background-color: #202020;
 }

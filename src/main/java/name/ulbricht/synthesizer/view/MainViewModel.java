@@ -1,6 +1,9 @@
 package name.ulbricht.synthesizer.view;
 
+import java.lang.System.Logger.Level;
+import java.util.BitSet;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.prefs.Preferences;
 import java.util.stream.Stream;
@@ -8,6 +11,8 @@ import java.util.stream.Stream;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.ReadOnlyListProperty;
 import javafx.beans.property.ReadOnlyListWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -18,6 +23,8 @@ import javafx.collections.ObservableList;
 import name.ulbricht.synthesizer.audio.AdditiveInstrument;
 import name.ulbricht.synthesizer.audio.ConcertPitch;
 import name.ulbricht.synthesizer.audio.Instrument;
+import name.ulbricht.synthesizer.audio.MidiOutput;
+import name.ulbricht.synthesizer.audio.MidiProgram;
 import name.ulbricht.synthesizer.audio.Pitch;
 import name.ulbricht.synthesizer.audio.SpectrumSnapshot;
 import name.ulbricht.synthesizer.audio.Synthesizer;
@@ -25,9 +32,13 @@ import name.ulbricht.synthesizer.audio.WaveformBuffer;
 
 /// Implements the model for the main view.
 ///
-/// Owns the [Synthesizer], holds the settings as properties the view binds to, and turns the keys the
-/// user plays into notes of the right frequency. The settings are read from the user preferences when the
-/// view model is created and stored there when it is closed.
+/// Owns the [Synthesizer] and the [MidiOutput]s, holds the settings as properties the view binds to, and
+/// turns the keys the user plays into notes of the right frequency. The settings are read from the user
+/// preferences when the view model is created and stored there when it is closed.
+///
+/// The keys are played either by the additive synthesizer or by a MIDI device, which the sound source
+/// selects. The synthesizer keeps running while a MIDI device plays, it just has no notes then; that way
+/// switching back needs no audio output to be opened again.
 public final class MainViewModel {
 
     /// Time in seconds the waveform display covers.
@@ -43,22 +54,44 @@ public final class MainViewModel {
     /// Node of the user preferences holding the settings.
     static final String NODE = "name/ulbricht/synthesizer";
 
+    private static final String SOUND_SOURCE = "soundSource";
     private static final String INSTRUMENT = "instrument";
+    private static final String MIDI_PROGRAM = "midiProgram";
     private static final String VOLUME = "volume";
     private static final String BALANCE = "balance";
     private static final String CONCERT_PITCH = "concertPitch";
     private static final String SHOW_KEY_LABELS = "showKeyLabels";
 
     private final Synthesizer synthesizer;
+    private final List<MidiOutput> midiOutputs;
     private final Preferences preferences = Preferences.userRoot().node(NODE);
+
+    /// The keys held down, so that switching the sound source can release their notes where they sound.
+    private final BitSet heldNotes = new BitSet();
+
+    /// Whether [#start()] has been called, after which a selected MIDI device is opened at once.
+    private boolean started;
+
+    /// Called with the name of a MIDI device that could not be opened.
+    private Consumer<String> onMidiFailure = _ -> { };
+
+    private final ReadOnlyListWrapper<SoundSource> soundSources = new ReadOnlyListWrapper<>(this, "soundSources",
+            FXCollections.observableArrayList());
+    private final ReadOnlyListWrapper<MidiProgram> midiPrograms = new ReadOnlyListWrapper<>(this, "midiPrograms",
+            FXCollections.observableArrayList(MidiProgram.getAll()));
 
     private final ReadOnlyListWrapper<Instrument> instruments = new ReadOnlyListWrapper<>(this, "instruments",
             FXCollections.observableArrayList(Instrument.getAll()));
     private final ReadOnlyListWrapper<ConcertPitch> concertPitches = new ReadOnlyListWrapper<>(this, "concertPitches",
             FXCollections.observableArrayList(ConcertPitch.values()));
 
+    private final ObjectProperty<SoundSource> soundSource = new SimpleObjectProperty<>(this, "soundSource",
+            SoundSource.ADDITIVE);
+    private final ReadOnlyBooleanWrapper midi = new ReadOnlyBooleanWrapper(this, "midi");
     private final ObjectProperty<Instrument> instrument = new SimpleObjectProperty<>(this, "instrument",
             AdditiveInstrument.SINE);
+    private final ObjectProperty<MidiProgram> midiProgram = new SimpleObjectProperty<>(this, "midiProgram",
+            MidiProgram.DEFAULT);
     private final DoubleProperty volume = new SimpleDoubleProperty(this, "volume", 0.3);
     private final DoubleProperty balance = new SimpleDoubleProperty(this, "balance", 0);
     private final ObjectProperty<ConcertPitch> concertPitch = new SimpleObjectProperty<>(this, "concertPitch",
@@ -69,43 +102,144 @@ public final class MainViewModel {
     public MainViewModel() {
         // A public constructor without arguments is required, because the FXML loader creates the
         // view model itself
-        this(new Synthesizer());
+        this(new Synthesizer(), MidiOutput.findAll());
     }
 
-    /// Creates a view model for the given synthesizer with the stored settings.
+    /// Creates a view model for the given synthesizer and MIDI devices with the stored settings.
     ///
     /// @param synthesizer the synthesizer to control
-    MainViewModel(final Synthesizer synthesizer) {
+    /// @param midiOutputs the MIDI devices that can be selected instead, not open
+    MainViewModel(final Synthesizer synthesizer, final List<MidiOutput> midiOutputs) {
         this.synthesizer = synthesizer;
+        this.midiOutputs = List.copyOf(midiOutputs);
+
+        this.soundSources.add(SoundSource.ADDITIVE);
+        this.midiOutputs.forEach(output -> this.soundSources.add(new SoundSource.Midi(output)));
 
         loadSettings();
+        this.midi.set(getSoundSource() instanceof SoundSource.Midi);
 
+        this.soundSource.addListener((_, oldValue, newValue) -> switchSoundSource(oldValue, newValue));
         this.instrument.addListener((_, _, newValue) -> this.synthesizer.setInstrument(newValue));
-        this.volume.addListener((_, _, newValue) -> this.synthesizer.setVolume(newValue.doubleValue()));
-        this.balance.addListener((_, _, newValue) -> this.synthesizer.setBalance(newValue.doubleValue()));
+        this.midiProgram.addListener((_, _, newValue) -> applyToMidiOutputs(output -> output.setProgram(newValue)));
+        this.volume.addListener((_, _, newValue) -> applyVolume(newValue.doubleValue()));
+        this.balance.addListener((_, _, newValue) -> applyBalance(newValue.doubleValue()));
+        this.concertPitch.addListener((_, _, newValue) -> applyToMidiOutputs(
+                output -> output.setConcertPitch(newValue.getFrequency())));
 
         this.synthesizer.setInstrument(getInstrument());
-        this.synthesizer.setVolume(getVolume());
-        this.synthesizer.setBalance(getBalance());
+        applyVolume(getVolume());
+        applyBalance(getBalance());
+        applyToMidiOutputs(output -> {
+            output.setProgram(getMidiProgram());
+            output.setConcertPitch(getConcertPitch().getFrequency());
+        });
     }
 
-    /// Opens the audio output and starts rendering.
+    /// Opens the audio output and starts rendering, and opens the MIDI device if one is selected.
+    ///
+    /// A MIDI device that cannot be opened does not keep the application from starting; it is reported
+    /// to the handler set with [#setOnMidiFailure(Consumer)] instead.
     ///
     /// @throws IllegalStateException if the audio output is not available
     public void start() {
         this.synthesizer.start();
+        startMidi();
     }
 
-    /// Stores the settings, stops all sound and releases the audio output.
+    /// Opens the MIDI device if one is selected, and from now on every device as soon as it is selected.
+    ///
+    /// Separate from [#start()], so that the tests can play a MIDI device without an audio output.
+    void startMidi() {
+        this.started = true;
+
+        if (getSoundSource() instanceof SoundSource.Midi(var output)) {
+            openMidiOutput(output);
+        }
+    }
+
+    /// Stores the settings, stops all sound and releases the audio output and the MIDI device.
     public void close() {
         storeSettings();
+        this.midiOutputs.forEach(MidiOutput::close);
         this.synthesizer.close();
+        this.started = false;
+    }
+
+    /// Sets the handler told about a MIDI device that cannot be opened.
+    ///
+    /// The selection stays on the device, so the handler decides what happens next. It is called on the
+    /// thread that selected the device.
+    ///
+    /// @param handler receives the name of the device
+    public void setOnMidiFailure(final Consumer<String> handler) {
+        this.onMidiFailure = handler;
+    }
+
+    /// Hands the keys over from one sound source to the other.
+    ///
+    /// The notes of the keys still held are released on the old source, because no release would ever
+    /// reach it otherwise. They are not started on the new one: a key starts its note when it goes down.
+    ///
+    /// @param oldSource the source that played so far
+    /// @param newSource the source that plays from now on
+    private void switchSoundSource(final SoundSource oldSource, final SoundSource newSource) {
+        this.heldNotes.stream().forEach(note -> noteOff(oldSource, note));
+
+        if (oldSource instanceof SoundSource.Midi(var output)) {
+            output.close();
+        }
+
+        this.midi.set(newSource instanceof SoundSource.Midi);
+
+        if (this.started && newSource instanceof SoundSource.Midi(var output)) {
+            openMidiOutput(output);
+        }
+    }
+
+    /// Opens a MIDI device and reports it if that fails.
+    ///
+    /// @param output the device
+    private void openMidiOutput(final MidiOutput output) {
+        try {
+            output.open();
+        } catch (final IllegalStateException ex) {
+            System.getLogger(MainViewModel.class.getName()).log(Level.WARNING, ex.getMessage(), ex);
+            this.onMidiFailure.accept(output.getName());
+        }
+    }
+
+    /// Passes the volume on to every sound source.
+    ///
+    /// @param value the volume from 0 to 1
+    private void applyVolume(final double value) {
+        this.synthesizer.setVolume(value);
+        applyToMidiOutputs(output -> output.setVolume(value));
+    }
+
+    /// Passes the stereo position on to every sound source.
+    ///
+    /// @param value the position from -1 to 1
+    private void applyBalance(final double value) {
+        this.synthesizer.setBalance(value);
+        applyToMidiOutputs(output -> output.setBalance(value));
+    }
+
+    /// Changes a setting of every MIDI device, whether it is open or not, so that a device selected later
+    /// starts with the current settings.
+    ///
+    /// @param action changes the setting of one device
+    private void applyToMidiOutputs(final Consumer<MidiOutput> action) {
+        this.midiOutputs.forEach(action);
     }
 
     /// Reads the settings from the preferences. A value that is missing or makes no sense leaves the
     /// default in place.
     private void loadSettings() {
+        setSoundSource(find(getSoundSources(), SoundSource::getKey, SOUND_SOURCE, getSoundSource()));
         setInstrument(find(getInstruments(), Instrument::getKey, INSTRUMENT, getInstrument()));
+        setMidiProgram(find(getMidiPrograms(), program -> String.valueOf(program.number()), MIDI_PROGRAM,
+                getMidiProgram()));
         setVolume(loadNumber(VOLUME, 0, 1, getVolume()));
         setBalance(loadNumber(BALANCE, -1, 1, getBalance()));
         setConcertPitch(find(getConcertPitches(), ConcertPitch::getKey, CONCERT_PITCH, getConcertPitch()));
@@ -114,7 +248,9 @@ public final class MainViewModel {
 
     /// Writes the settings to the preferences.
     private void storeSettings() {
+        this.preferences.put(SOUND_SOURCE, getSoundSource().getKey());
         this.preferences.put(INSTRUMENT, getInstrument().getKey());
+        this.preferences.put(MIDI_PROGRAM, String.valueOf(getMidiProgram().number()));
         this.preferences.putDouble(VOLUME, getVolume());
         this.preferences.putDouble(BALANCE, getBalance());
         this.preferences.put(CONCERT_PITCH, getConcertPitch().getKey());
@@ -149,20 +285,39 @@ public final class MainViewModel {
 
     /// Starts the note of a key.
     ///
-    /// The frequency is derived from the concert pitch at this moment. A concert pitch that is changed
-    /// later therefore applies to the notes played from then on, while the notes still sounding keep
-    /// the frequency they started with.
+    /// The note is played by the selected sound source. For the additive synthesizer the frequency is
+    /// derived from the concert pitch at this moment. A concert pitch that is changed later therefore
+    /// applies to the notes played from then on, while the notes still sounding keep the frequency they
+    /// started with.
     ///
     /// @param midiNote the MIDI note number
     public void noteOn(final int midiNote) {
-        this.synthesizer.noteOn(midiNote, Pitch.toFrequency(midiNote, getConcertPitch().getFrequency()));
+        this.heldNotes.set(midiNote);
+
+        switch (getSoundSource()) {
+            case SoundSource.Additive _ -> this.synthesizer.noteOn(midiNote,
+                    Pitch.toFrequency(midiNote, getConcertPitch().getFrequency()));
+            case SoundSource.Midi(var output) -> output.noteOn(midiNote);
+        }
     }
 
     /// Releases the note of a key.
     ///
     /// @param midiNote the MIDI note number
     public void noteOff(final int midiNote) {
-        this.synthesizer.noteOff(midiNote);
+        this.heldNotes.clear(midiNote);
+        noteOff(getSoundSource(), midiNote);
+    }
+
+    /// Releases a note on a sound source.
+    ///
+    /// @param source   the source playing the note
+    /// @param midiNote the MIDI note number
+    private void noteOff(final SoundSource source, final int midiNote) {
+        switch (source) {
+            case SoundSource.Additive _ -> this.synthesizer.noteOff(midiNote);
+            case SoundSource.Midi(var output) -> output.noteOff(midiNote);
+        }
     }
 
     /// {@return the number of frames the waveform display covers}
@@ -202,6 +357,73 @@ public final class MainViewModel {
     /// @return the number of partials copied
     public int readSpectrum(final int[] notes, final double[] frequencies, final double[] levels) {
         return this.synthesizer.getSpectrum().read(notes, frequencies, levels);
+    }
+
+    /// {@return the property for the selectable sound sources, the additive synthesizer first}
+    public ReadOnlyListProperty<SoundSource> soundSourcesProperty() {
+        return this.soundSources.getReadOnlyProperty();
+    }
+
+    /// {@return the selectable sound sources, the additive synthesizer first}
+    public ObservableList<SoundSource> getSoundSources() {
+        return soundSourcesProperty().get();
+    }
+
+    /// {@return the property for the selectable General MIDI programs}
+    public ReadOnlyListProperty<MidiProgram> midiProgramsProperty() {
+        return this.midiPrograms.getReadOnlyProperty();
+    }
+
+    /// {@return the selectable General MIDI programs}
+    public ObservableList<MidiProgram> getMidiPrograms() {
+        return midiProgramsProperty().get();
+    }
+
+    /// {@return the property for the sound source}
+    public ObjectProperty<SoundSource> soundSourceProperty() {
+        return this.soundSource;
+    }
+
+    /// {@return what produces the sound of the keys}
+    public SoundSource getSoundSource() {
+        return soundSourceProperty().get();
+    }
+
+    /// Selects what produces the sound of the keys.
+    ///
+    /// A MIDI device is opened at once if the view model has been started, and the one selected before
+    /// is closed.
+    ///
+    /// @param soundSource the sound source
+    public void setSoundSource(final SoundSource soundSource) {
+        soundSourceProperty().set(soundSource);
+    }
+
+    /// {@return the property telling whether a MIDI device plays the keys}
+    public ReadOnlyBooleanProperty midiProperty() {
+        return this.midi.getReadOnlyProperty();
+    }
+
+    /// {@return whether a MIDI device plays the keys rather than the additive synthesizer}
+    public boolean isMidi() {
+        return midiProperty().get();
+    }
+
+    /// {@return the property for the General MIDI program}
+    public ObjectProperty<MidiProgram> midiProgramProperty() {
+        return this.midiProgram;
+    }
+
+    /// {@return the General MIDI program a MIDI device plays the notes with}
+    public MidiProgram getMidiProgram() {
+        return midiProgramProperty().get();
+    }
+
+    /// Sets the General MIDI program a MIDI device plays the notes with.
+    ///
+    /// @param midiProgram the program
+    public void setMidiProgram(final MidiProgram midiProgram) {
+        midiProgramProperty().set(midiProgram);
     }
 
     /// {@return the property for the selectable instruments}

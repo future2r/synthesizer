@@ -15,6 +15,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TabPane;
@@ -32,6 +33,9 @@ import name.ulbricht.synthesizer.Messages;
 import name.ulbricht.synthesizer.audio.AdditiveInstrument;
 import name.ulbricht.synthesizer.audio.ConcertPitch;
 import name.ulbricht.synthesizer.audio.Instrument;
+import name.ulbricht.synthesizer.audio.MidiOutput;
+import name.ulbricht.synthesizer.audio.MidiProgram;
+import name.ulbricht.synthesizer.audio.RecordingMidiDevice;
 import name.ulbricht.synthesizer.audio.Synthesizer;
 import name.ulbricht.synthesizer.audio.SynthesizerRendering;
 
@@ -43,6 +47,7 @@ class MainViewControllerTest {
     private static final long REDRAW_TIME = 10_000;
 
     private final Synthesizer synthesizer = new Synthesizer();
+    private final MidiOutput midiOutput = new MidiOutput(new RecordingMidiDevice("Test synthesizer"));
     private FXMLLoader loader;
     private MainViewModel viewModel;
 
@@ -50,7 +55,7 @@ class MainViewControllerTest {
     void loadView() throws Exception {
         InMemoryPreferencesFactory.reset();
         this.loader = HeadlessToolkit.call(() -> {
-            final var view = MainViewLoading.load(this.synthesizer);
+            final var view = MainViewLoading.load(this.synthesizer, List.of(this.midiOutput));
             final Parent root = view.getRoot();
             new Scene(root);
             root.applyCss();
@@ -109,6 +114,53 @@ class MainViewControllerTest {
     }
 
     @Test
+    void midiDeviceReplacesInstrumentsAndViews() throws Exception {
+        final ChoiceBox<SoundSource> sources = get("soundSourceChoiceBox");
+        final ChoiceBox<Instrument> instruments = get("instrumentChoiceBox");
+        final ComboBox<MidiProgram> programs = get("midiProgramComboBox");
+        final Label instrumentLabel = get("instrumentLabel");
+        final TabPane views = get("viewTabPane");
+        final Label hint = get("midiHintLabel");
+        final var midi = new SoundSource.Midi(this.midiOutput);
+
+        assertEquals(List.of(SoundSource.ADDITIVE, midi), sources.getItems());
+        assertEquals(Messages.getString("soundSource.additive"), sources.getConverter().toString(SoundSource.ADDITIVE));
+        assertEquals(Messages.getString("soundSource.midi").formatted("Test synthesizer"),
+                sources.getConverter().toString(midi));
+        assertTrue(instruments.isVisible());
+        assertFalse(programs.isVisible());
+        assertTrue(views.isVisible());
+        assertFalse(hint.isVisible());
+
+        HeadlessToolkit.call(() -> {
+            sources.setValue(midi);
+            programs.setValue(new MidiProgram(40));
+            return null;
+        });
+
+        assertEquals(midi, this.viewModel.getSoundSource());
+        assertEquals(new MidiProgram(40), this.viewModel.getMidiProgram());
+        assertFalse(instruments.isVisible());
+        assertFalse(instruments.isManaged());
+        assertTrue(programs.isVisible());
+        assertEquals(programs, instrumentLabel.getLabelFor());
+        assertFalse(views.isVisible());
+        assertTrue(hint.isVisible());
+
+        // The standard counts the programs from 1
+        assertEquals("41 " + Messages.getString("midiProgram.40"),
+                programs.getConverter().toString(new MidiProgram(40)));
+
+        HeadlessToolkit.call(() -> {
+            sources.setValue(SoundSource.ADDITIVE);
+            return null;
+        });
+        assertTrue(instruments.isVisible());
+        assertEquals(instruments, instrumentLabel.getLabelFor());
+        assertTrue(views.isVisible());
+    }
+
+    @Test
     void arrowKeysMoveTheSlidersInSmallSteps() throws Exception {
         final Slider volume = get("volumeSlider");
         final Slider balance = get("balanceSlider");
@@ -137,7 +189,7 @@ class MainViewControllerTest {
 
     @Test
     void labelsLeadToTheirControls() {
-        for (final var name : List.of("instrument", "concertPitch")) {
+        for (final var name : List.of("soundSource", "instrument", "concertPitch")) {
             assertEquals(this.<Node>get(name + "ChoiceBox"), this.<Label>get(name + "Label").getLabelFor());
         }
         for (final var name : List.of("volume", "balance")) {

@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.prefs.Preferences;
+
+import javax.sound.midi.ShortMessage;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,6 +16,10 @@ import org.junit.jupiter.api.Test;
 import name.ulbricht.synthesizer.InMemoryPreferencesFactory;
 import name.ulbricht.synthesizer.audio.AdditiveInstrument;
 import name.ulbricht.synthesizer.audio.ConcertPitch;
+import name.ulbricht.synthesizer.audio.MidiOutput;
+import name.ulbricht.synthesizer.audio.MidiProgram;
+import name.ulbricht.synthesizer.audio.RecordingMidiDevice;
+import name.ulbricht.synthesizer.audio.RecordingMidiDevice.Message;
 import name.ulbricht.synthesizer.audio.SpectrumSnapshot;
 import name.ulbricht.synthesizer.audio.Synthesizer;
 import name.ulbricht.synthesizer.audio.SynthesizerRendering;
@@ -29,12 +36,15 @@ class MainViewModelTest {
     private final double[] levels = new double[this.notes.length];
 
     private final Synthesizer synthesizer = new Synthesizer();
+    private final RecordingMidiDevice device = new RecordingMidiDevice("Test synthesizer");
+    private final List<MidiOutput> midiOutputs = List.of(new MidiOutput(this.device));
+    private final SoundSource midi = new SoundSource.Midi(this.midiOutputs.getFirst());
     private MainViewModel viewModel;
 
     @BeforeEach
     void createViewModel() {
         InMemoryPreferencesFactory.reset();
-        this.viewModel = new MainViewModel(this.synthesizer);
+        this.viewModel = new MainViewModel(this.synthesizer, this.midiOutputs);
     }
 
     @Test
@@ -46,7 +56,7 @@ class MainViewModelTest {
         this.viewModel.setShowKeyLabels(false);
         this.viewModel.close();
 
-        final var restored = new MainViewModel(this.synthesizer);
+        final var restored = new MainViewModel(this.synthesizer, this.midiOutputs);
         assertEquals(AdditiveInstrument.PIANO, restored.getInstrument());
         assertEquals(0.7, restored.getVolume());
         assertEquals(-0.4, restored.getBalance());
@@ -55,22 +65,136 @@ class MainViewModelTest {
     }
 
     @Test
+    void midiSettingsAreRestored() {
+        this.viewModel.setSoundSource(this.midi);
+        this.viewModel.setMidiProgram(new MidiProgram(73));
+        this.viewModel.close();
+
+        final var restored = new MainViewModel(this.synthesizer, this.midiOutputs);
+        assertEquals(this.midi, restored.getSoundSource());
+        assertTrue(restored.isMidi());
+        assertEquals(new MidiProgram(73), restored.getMidiProgram());
+    }
+
+    @Test
+    void deviceThatIsGoneFallsBackToTheAdditiveSynthesis() {
+        this.viewModel.setSoundSource(this.midi);
+        this.viewModel.close();
+
+        final var restored = new MainViewModel(this.synthesizer, List.of());
+        assertEquals(SoundSource.ADDITIVE, restored.getSoundSource());
+        assertFalse(restored.isMidi());
+    }
+
+    @Test
     void firstStartUsesTheDefaults() {
         assertDefaults(this.viewModel);
+        assertEquals(List.of(SoundSource.ADDITIVE, this.midi), this.viewModel.getSoundSources());
+        assertEquals(MidiProgram.COUNT, this.viewModel.getMidiPrograms().size());
     }
 
     @Test
     void unusableSettingsAreIgnored() {
         final var preferences = Preferences.userRoot().node(MainViewModel.NODE);
         for (final var value : List.of("7", "-7", "NaN", "loud", "")) {
-            for (final var name : List.of("instrument", "volume", "balance", "concertPitch", "showKeyLabels")) {
+            for (final var name : List.of("soundSource", "instrument", "volume", "balance", "concertPitch",
+                    "showKeyLabels")) {
                 preferences.put(name, value);
             }
-            assertDefaults(new MainViewModel(this.synthesizer));
+            assertDefaults(new MainViewModel(this.synthesizer, this.midiOutputs));
+        }
+        for (final var value : List.of("128", "-1", "piano", "")) {
+            preferences.put("midiProgram", value);
+            assertEquals(MidiProgram.DEFAULT, new MainViewModel(this.synthesizer, this.midiOutputs).getMidiProgram());
         }
     }
 
+    @Test
+    void keysPlayOnTheSelectedMidiDevice() {
+        this.viewModel.startMidi();
+        this.viewModel.setSoundSource(this.midi);
+        assertTrue(this.device.isOpen());
+        this.device.clearMessages();
+
+        this.viewModel.noteOn(A4);
+        assertEquals(0, renderAndReadSpectrum(), "the additive synthesizer stays silent");
+        this.viewModel.noteOff(A4);
+
+        assertEquals(List.of(new Message(ShortMessage.NOTE_ON, 0, A4, 100),
+                new Message(ShortMessage.NOTE_OFF, 0, A4, 0)),
+                this.device.getMessages());
+    }
+
+    @Test
+    void midiDeviceIsOpenedOnlyOnceStarted() {
+        this.viewModel.setSoundSource(this.midi);
+        assertFalse(this.device.isOpen());
+
+        this.viewModel.startMidi();
+        assertTrue(this.device.isOpen());
+
+        this.viewModel.close();
+        assertFalse(this.device.isOpen());
+    }
+
+    @Test
+    void switchingTheSourceReleasesTheHeldNotesWhereTheySound() {
+        this.viewModel.startMidi();
+        this.viewModel.noteOn(A4);
+        assertEquals(1, renderAndReadSpectrum());
+
+        this.viewModel.setSoundSource(this.midi);
+        assertEquals(0, renderAndReadSpectrum());
+
+        this.viewModel.noteOn(A4 + 12);
+        this.device.clearMessages();
+        this.viewModel.setSoundSource(SoundSource.ADDITIVE);
+
+        // Both keys are still held, so both are released, and closing the device silences it once more
+        assertEquals(List.of(new Message(ShortMessage.NOTE_OFF, 0, A4, 0),
+                new Message(ShortMessage.NOTE_OFF, 0, A4 + 12, 0),
+                new Message(ShortMessage.CONTROL_CHANGE, 0, 123, 0)), this.device.getMessages());
+        assertFalse(this.device.isOpen());
+    }
+
+    @Test
+    void settingsReachTheMidiDevice() {
+        this.viewModel.setVolume(1);
+        this.viewModel.setBalance(1);
+        this.viewModel.startMidi();
+        this.viewModel.setSoundSource(this.midi);
+        assertTrue(this.device.getMessages().contains(new Message(ShortMessage.CONTROL_CHANGE, 0, 7, 127)));
+        assertTrue(this.device.getMessages().contains(new Message(ShortMessage.CONTROL_CHANGE, 0, 10, 127)));
+        this.device.clearMessages();
+
+        this.viewModel.setMidiProgram(new MidiProgram(19));
+        this.viewModel.setConcertPitch(ConcertPitch.STANDARD);
+        this.viewModel.setConcertPitch(ConcertPitch.BAROQUE);
+
+        final var messages = this.device.getMessages();
+        assertEquals(new Message(ShortMessage.PROGRAM_CHANGE, 0, 19, 0), messages.getFirst());
+        assertEquals(ShortMessage.PITCH_BEND, messages.getLast().command());
+        assertTrue(messages.getLast().data2() < 64, "415 Hz bends down");
+    }
+
+    @Test
+    void deviceThatCannotBeOpenedIsReported() {
+        final var busy = new MidiOutput(new RecordingMidiDevice("Busy", false));
+        final var viewModel = new MainViewModel(this.synthesizer, List.of(busy));
+        final var failures = new ArrayList<String>();
+        viewModel.setOnMidiFailure(failures::add);
+        viewModel.startMidi();
+
+        viewModel.setSoundSource(new SoundSource.Midi(busy));
+
+        assertEquals(List.of("Busy"), failures);
+        assertFalse(busy.isOpen());
+    }
+
     private static void assertDefaults(final MainViewModel viewModel) {
+        assertEquals(SoundSource.ADDITIVE, viewModel.getSoundSource());
+        assertFalse(viewModel.isMidi());
+        assertEquals(MidiProgram.DEFAULT, viewModel.getMidiProgram());
         assertEquals(AdditiveInstrument.SINE, viewModel.getInstrument());
         assertEquals(0.3, viewModel.getVolume());
         assertEquals(0, viewModel.getBalance());

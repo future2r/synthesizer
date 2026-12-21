@@ -12,7 +12,9 @@ note itself and continuously feeds small blocks of samples to the audio system.
 **Current state:** all 88 keys can be played, up to 16 notes sound at the same time. Fourteen
 instruments are available, from an organ over a piano to a church bell. Instrument, volume, balance,
 concert pitch and the key labels can be set. Three views show the partials that sound, the waveform
-that leaves the synthesizer, and what the selected instrument is made of.
+that leaves the synthesizer, and what the selected instrument is made of. Instead of its own sound, the
+keyboard can play a MIDI device, such as the synthesizer of the operating system or the one built into
+Java, with the 128 sounds of General MIDI.
 
 ## Requirements
 
@@ -57,12 +59,13 @@ The picture at the top of this file is rendered without a window and without pla
 | Click a key | Plays its note until the button is released |
 | Drag across the keyboard | Glissando, the note follows the key under the pointer |
 | Touch with several fingers | Plays a chord, every finger holds its own note; a key held by several fingers sounds until the last one leaves it |
-| Instrument | Selects one of fourteen instruments |
+| Sound source | The additive synthesis of this application or one of the MIDI devices of the system |
+| Instrument | Selects one of fourteen instruments, or one of the 128 General MIDI programs of a MIDI device |
 | Volume | 0 % to 100 % |
 | Balance | Fully left to fully right, snaps to the center |
 | Concert pitch | Frequency of A4 from 415 Hz to 443 Hz |
 | Show key labels | Writes the name of the note on every key |
-| Partials / Waveform / Instrument | Switches between the three views of the sound |
+| Partials / Waveform / Instrument | Switches between the three views of the sound, hidden while a MIDI device plays |
 
 Instrument and concert pitch apply to the notes played from then on. Notes that are already sounding
 keep the sound and the frequency they started with, just as a string that is already vibrating does
@@ -259,6 +262,40 @@ have fallen below what a 16 bit sample can represent, whether the key is still h
 A single note can already reach full scale, so a chord, which sums up to 16 voices, can leave the range a
 sample can hold. The mixed signal is therefore limited before it is scaled to 16 bit.
 
+## Playing a MIDI Device
+
+The sound source can be switched from the additive synthesis to a MIDI device. Every device of
+`javax.sound.midi` that accepts messages is offered, except the sequencers. On Windows these are the
+**Microsoft GS Wavetable Synth**, the **Microsoft MIDI Mapper** in front of it, and **Gervill**, the
+software synthesizer built into the JDK, which loads the sound set of Windows (`gm.dls`) when there is
+one. An instrument connected to a MIDI output appears as well.
+
+`MidiOutput` sends every note on the first channel with a fixed velocity, because the keyboard on the
+screen cannot tell how hard a key is hit. The settings travel as MIDI messages:
+
+| Setting | Message |
+| --- | --- |
+| Instrument | Program change, one of the 128 General MIDI programs |
+| Volume | Channel volume (controller 7), the square root of the volume, because the device takes the square of the value as its gain |
+| Balance | Pan (controller 10) |
+| Concert pitch | Pitch bend, with the range set to two semitones through registered parameter 0 when the device is opened |
+
+A MIDI device offers no standard way to retune A4, so the concert pitch bends the pitch instead. Unlike
+the additive synthesis, the bend reaches the notes that already sound as well.
+
+The device plays on its own audio output, so its sound never passes through the application. The
+partials, the waveform and the instrument sheet would stay empty; they are hidden while a MIDI device
+plays. The delay between a key and its sound is the device's own: Gervill buffers about 120 ms when it
+opens its line itself, and the Windows synthesizer is known for a similar delay. Gervill could render
+into the line of this application instead, with the delay of the additive synthesis, but only through
+`com.sun.media.sound.AudioSynthesizer`, which `java.desktop` does not export.
+
+The device is opened when it is selected and closed when another source takes over. The notes of the
+keys held at that moment are released on the old source, because no release would reach it otherwise.
+A device that cannot be opened, because another program uses it for instance, is reported, and the
+keyboard returns to the additive synthesis. The additive synthesizer keeps its audio output open the
+whole time, so switching back needs nothing to be opened again.
+
 ## Releases
 
 A release is a commit whose POM carries the version without `-SNAPSHOT`, with a tag `vX.Y.Z` on it
@@ -354,11 +391,14 @@ The project is organized as a single-module Maven project:
     * `SineTable` - One period of a sine, looked up instead of computed
     * `Pitch` - MIDI note numbers, frequencies and localized note names
     * `ConcertPitch` - The pitch the keyboard is tuned to, given as the frequency of A4
+    * `MidiOutput` - Plays the notes on a MIDI device and sends it the settings
+    * `MidiProgram` - One of the 128 sounds of General MIDI
 * `src/main/java/name/ulbricht/synthesizer/view/` - JavaFX views following the MVVM pattern
     * `MainView` - Loads the view from FXML and hands the loader back
     * `MainViewController` - Binds the controls to the view model
-    * `MainViewModel` - Owns the `Synthesizer`, holds the settings as properties, stores them, and turns
-      the keys into notes of the right frequency
+    * `MainViewModel` - Owns the `Synthesizer` and the `MidiOutput`s, holds the settings as properties,
+      stores them, and turns the keys into notes of the right frequency on the selected sound source
+    * `SoundSource` - What plays the keys: the additive synthesis or a MIDI device
     * `KeyboardView` - The 88 keys, their layout and the handling of mouse and touch
     * `KeyView` - One key
     * `CanvasView` - Base of the views drawing on a canvas, including the scale of decibels

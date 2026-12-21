@@ -4,9 +4,13 @@ import java.text.NumberFormat;
 import java.util.function.Function;
 
 import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TabPane;
@@ -14,6 +18,7 @@ import javafx.util.StringConverter;
 import name.ulbricht.synthesizer.Messages;
 import name.ulbricht.synthesizer.audio.ConcertPitch;
 import name.ulbricht.synthesizer.audio.Instrument;
+import name.ulbricht.synthesizer.audio.MidiProgram;
 
 /// Implements the controller for the main view.
 public final class MainViewController {
@@ -25,9 +30,16 @@ public final class MainViewController {
     private MainViewModel viewModel;
 
     @FXML
+    private Label soundSourceLabel;
+    @FXML
+    private ChoiceBox<SoundSource> soundSourceChoiceBox;
+
+    @FXML
     private Label instrumentLabel;
     @FXML
     private ChoiceBox<Instrument> instrumentChoiceBox;
+    @FXML
+    private ComboBox<MidiProgram> midiProgramComboBox;
 
     @FXML
     private Label volumeLabel;
@@ -55,6 +67,8 @@ public final class MainViewController {
     private ScopeView scopeView;
     @FXML
     private InstrumentView instrumentView;
+    @FXML
+    private Label midiHintLabel;
 
     @FXML
     private KeyboardView keyboardView;
@@ -84,13 +98,35 @@ public final class MainViewController {
         // Each label belongs to the control below it. The assignment cannot be made in the FXML file,
         // because a reference there may only point at an element that has already been read, and the
         // label is read before the control it describes.
-        this.instrumentLabel.setLabelFor(this.instrumentChoiceBox);
+        this.soundSourceLabel.setLabelFor(this.soundSourceChoiceBox);
         this.volumeLabel.setLabelFor(this.volumeSlider);
         this.balanceLabel.setLabelFor(this.balanceSlider);
         this.concertPitchLabel.setLabelFor(this.concertPitchChoiceBox);
 
+        this.soundSourceChoiceBox.setConverter(createSoundSourceConverter());
+        this.soundSourceChoiceBox.valueProperty().bindBidirectional(this.viewModel.soundSourceProperty());
+
         this.instrumentChoiceBox.setConverter(createConverter(Instrument::getKey));
         this.instrumentChoiceBox.valueProperty().bindBidirectional(this.viewModel.instrumentProperty());
+
+        this.midiProgramComboBox.setConverter(createMidiProgramConverter());
+        this.midiProgramComboBox.valueProperty().bindBidirectional(this.viewModel.midiProgramProperty());
+
+        // The instrument label serves the instruments of the synthesizer and the programs of a MIDI
+        // device, whichever of the two is shown
+        final var midi = this.viewModel.midiProperty();
+        this.instrumentChoiceBox.visibleProperty().bind(midi.not());
+        this.instrumentChoiceBox.managedProperty().bind(midi.not());
+        this.midiProgramComboBox.visibleProperty().bind(midi);
+        this.midiProgramComboBox.managedProperty().bind(midi);
+        this.instrumentLabel.labelForProperty().bind(midi.map(isMidi -> isMidi
+                ? this.midiProgramComboBox
+                : this.instrumentChoiceBox));
+
+        this.viewTabPane.visibleProperty().bind(midi.not());
+        this.midiHintLabel.visibleProperty().bind(midi);
+
+        this.viewModel.setOnMidiFailure(this::reportMidiFailure);
 
         this.concertPitchChoiceBox.setConverter(createConverter(ConcertPitch::getKey));
         this.concertPitchChoiceBox.valueProperty().bindBidirectional(this.viewModel.concertPitchProperty());
@@ -144,8 +180,9 @@ public final class MainViewController {
 
     /// Redraws the view of the selected card, and only that one.
     private void redrawVisibleView() {
+        // While a MIDI device plays, the views are hidden and would show nothing anyway
         final var selected = this.viewTabPane.getSelectionModel().getSelectedItem();
-        if (selected == null) {
+        if (selected == null || !this.viewTabPane.isVisible()) {
             return;
         }
 
@@ -153,6 +190,64 @@ public final class MainViewController {
         if (selected.getContent() instanceof CanvasView view && view != this.instrumentView) {
             view.refresh();
         }
+    }
+
+    /// Tells the user that a MIDI device cannot be played and goes back to the additive synthesizer.
+    ///
+    /// The selection is changed later rather than at once, because the choice box that selected the
+    /// device may still be in the middle of passing its value on.
+    ///
+    /// @param deviceName the name of the device
+    private void reportMidiFailure(final String deviceName) {
+        Platform.runLater(() -> this.viewModel.setSoundSource(SoundSource.ADDITIVE));
+
+        final var alert = new Alert(AlertType.WARNING,
+                Messages.getString("error.midi.text").formatted(deviceName));
+        alert.setTitle(Messages.getString("application.title"));
+        alert.setHeaderText(Messages.getString("error.midi.header"));
+        alert.show();
+    }
+
+    /// {@return a converter that shows the additive synthesizer under its localized name and a MIDI
+    /// device under the name the system gives it}
+    private static StringConverter<SoundSource> createSoundSourceConverter() {
+        return new StringConverter<>() {
+
+            @Override
+            public String toString(final SoundSource source) {
+                return switch (source) {
+                    case null -> "";
+                    case SoundSource.Additive _ -> Messages.getString("soundSource.additive");
+                    case SoundSource.Midi(var output) -> Messages.getString("soundSource.midi")
+                            .formatted(output.getName());
+                };
+            }
+
+            @Override
+            public SoundSource fromString(final String text) {
+                return null;
+            }
+        };
+    }
+
+    /// {@return a converter that shows a General MIDI program with the number the standard gives it}
+    private static StringConverter<MidiProgram> createMidiProgramConverter() {
+        return new StringConverter<>() {
+
+            @Override
+            public String toString(final MidiProgram program) {
+                // The standard counts from 1, the messages from 0
+                return program != null
+                        ? (program.number() + 1) + " " + Messages.getString(program.getKey())
+                        : "";
+            }
+
+            @Override
+            public MidiProgram fromString(final String text) {
+                // The combo box is not editable, so it never converts a text back into an item
+                return null;
+            }
+        };
     }
 
     /// Creates a converter that shows an item under its localized name.

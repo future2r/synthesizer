@@ -36,6 +36,9 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
   changing the motif, run `java tools/IconGenerator.java` and commit its output.
 - The application also plays sound. Check the launch command without starting it:
   `mvnw compile exec:exec "-Djvm.options=--enable-native-access=javafx.graphics --dry-run"`.
+- MIDI devices (`MidiOutput`, selected through `SoundSource`) are reached only through the public
+  `javax.sound.midi` API. Gervill's `com.sun.media.sound.AudioSynthesizer` would need `--add-exports`,
+  which `maven.compiler.release` forbids, and the POM keeps `release`.
 - Packages: `audio` (sound engine, no JavaFX), `view` (FXML view `MainView.fxml`, `MainViewController`
   binding the controls to `MainViewModel`, which owns the `Synthesizer` and holds the settings as
   properties; canvas views for partials, waveform and instrument). Texts are in
