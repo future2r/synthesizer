@@ -6,7 +6,7 @@
 
     <groupId>name.ulbricht</groupId>
     <artifactId>synthesizer</artifactId>
-    <version>2.1.0</version>
+    <version>2.1.1-SNAPSHOT</version>
 
     <name>Synthesizer</name>
     <description>Polyphonic additive synthesizer with JavaFX</description>
@@ -31,7 +31,7 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <project.build.outputTimestamp>2026-12-24T12:51:53Z</project.build.outputTimestamp>
+        <project.build.outputTimestamp>2026-12-24T12:52:25Z</project.build.outputTimestamp>
 
         <!-- Java -->
         <maven.compiler.release>27</maven.compiler.release>
@@ -75,7 +75,7 @@
         <jlink.options>"--add-options=${jvm.options}" --include-locales=en,de</jlink.options>
         <app.name>Synthesizer</app.name>
         <!-- jpackage accepts only numeric versions -->
-        <app.version>2.1.0</app.version>
+        <app.version>2.1.1</app.version>
         <!-- jpackage icon arguments, set in the platform profiles; empty: the Java icon -->
         <app.icon.args/>
         <!-- jpackage arguments for files delivered with the application, such as examples; empty: none -->
