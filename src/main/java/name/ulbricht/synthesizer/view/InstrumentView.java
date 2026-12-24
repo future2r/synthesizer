@@ -3,7 +3,6 @@ package name.ulbricht.synthesizer.view;
 import java.util.List;
 
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.paint.Color;
 import javafx.scene.text.TextAlignment;
 import name.ulbricht.synthesizer.Messages;
 import name.ulbricht.synthesizer.audio.Instrument;
@@ -21,6 +20,9 @@ public final class InstrumentView extends CanvasView {
     /// Distance of a label from the edge of a panel.
     private static final double LABEL_MARGIN = 4;
 
+    /// Height of the row above a panel that holds its caption.
+    private static final double CAPTION_HEIGHT = 20;
+
     /// Width of the bar drawn for a partial.
     private static final double BAR_WIDTH = 5;
 
@@ -29,9 +31,6 @@ public final class InstrumentView extends CanvasView {
 
     /// Decay time in seconds a partial that does not fade is drawn with.
     private static final double ENDLESS_DECAY_TIME = 1;
-
-    private static final Color BAR_COLOR = Color.rgb(0x1F, 0x77, 0xB4);
-    private static final Color CURVE_COLOR = Color.rgb(0xD9, 0x69, 0x1A);
 
     private Instrument instrument;
 
@@ -56,10 +55,10 @@ public final class InstrumentView extends CanvasView {
 
         final var partials = this.instrument.getPartials();
         // One pixel is left for the axis below the lower panel
-        final var panelHeight = (height - 1 - GAP) / 2;
+        final var panelHeight = (height - 1 - GAP) / 2 - CAPTION_HEIGHT;
 
-        drawAmplitudes(graphics, 0, width, panelHeight, partials);
-        drawDecays(graphics, panelHeight + GAP, width, panelHeight, partials);
+        drawAmplitudes(graphics, CAPTION_HEIGHT, width, panelHeight, partials);
+        drawDecays(graphics, height - 1 - panelHeight, width, panelHeight, partials);
     }
 
     /// Draws one bar per partial over its ratio to the fundamental.
@@ -82,7 +81,7 @@ public final class InstrumentView extends CanvasView {
         }
 
         graphics.setLineWidth(BAR_WIDTH);
-        graphics.setStroke(BAR_COLOR);
+        graphics.setStroke(PRIMARY_COLOR);
 
         for (final var partial : partials) {
             final var x = partial.ratio() / maxRatio * (width - BAR_WIDTH) + BAR_WIDTH / 2;
@@ -123,7 +122,7 @@ public final class InstrumentView extends CanvasView {
                 Messages.getString("view.instrument.decay").formatted(seconds));
 
         graphics.setLineWidth(1);
-        graphics.setStroke(CURVE_COLOR);
+        graphics.setStroke(SECONDARY_COLOR);
 
         for (final var partial : partials) {
             graphics.beginPath();
@@ -158,7 +157,7 @@ public final class InstrumentView extends CanvasView {
         return partial.amplitude() * Math.pow(1000, -time / partial.decayTime());
     }
 
-    /// Draws the axis and the caption of a panel.
+    /// Draws the axis of a panel and the caption above it.
     ///
     /// @param graphics the graphics to draw on
     /// @param top      the upper edge of the panel
@@ -173,6 +172,6 @@ public final class InstrumentView extends CanvasView {
 
         graphics.setFill(LABEL_COLOR);
         graphics.setTextAlign(TextAlignment.LEFT);
-        graphics.fillText(caption, LABEL_MARGIN, top + LABEL_MARGIN + graphics.getFont().getSize());
+        graphics.fillText(caption, LABEL_MARGIN, top - LABEL_MARGIN);
     }
 }

@@ -37,8 +37,12 @@ public final class KeyboardView extends Region {
     /// Smallest width in pixels a white key needs before its name fits on it.
     private static final double MIN_WHITE_NAME_WIDTH = 18;
 
-    /// Smallest width in pixels a black key needs before its name, which is longer, fits on it.
-    private static final double MIN_BLACK_NAME_WIDTH = 24;
+    /// Smallest width in pixels a black key needs before its name fits on it, written in two lines. In the
+    /// smallest window the black keys are just wide enough.
+    private static final double MIN_BLACK_NAME_WIDTH = 12;
+
+    /// Font size in pixels of the names on the black keys if there is room for it, the one of the white keys.
+    private static final double MAX_BLACK_NAME_SIZE = 9;
 
     /// Height of the keyboard in pixels if nothing else is given.
     private static final double DEFAULT_HEIGHT = 180;
@@ -154,6 +158,9 @@ public final class KeyboardView extends Region {
         final var showWhiteNames = isShowLabels() && whiteWidth >= MIN_WHITE_NAME_WIDTH;
         final var showBlackNames = isShowLabels() && blackWidth >= MIN_BLACK_NAME_WIDTH;
 
+        // The same size for all black keys, although rounding makes some of them a pixel wider
+        final var blackNameSize = toBlackNameSize(blackWidth);
+
         var whiteIndex = 0;
 
         for (final var key : this.keys) {
@@ -164,6 +171,7 @@ public final class KeyboardView extends Region {
                 final var right = Math.round(border + blackWidth / 2);
 
                 key.setNameVisible(showBlackNames);
+                key.setNameSize(blackNameSize);
                 key.resizeRelocate(left, 0, right - left, blackHeight);
             } else {
                 final var right = Math.round((whiteIndex + 1) * whiteWidth);
@@ -174,6 +182,14 @@ public final class KeyboardView extends Region {
                 whiteIndex++;
             }
         }
+    }
+
+    /// Returns the font size at which the longest name of a note fits on a black key.
+    ///
+    /// @param keyWidth the width of the key
+    /// @return the font size in pixels, 7 on the narrowest key that carries a name
+    static double toBlackNameSize(final double keyWidth) {
+        return Math.min(Math.floor(keyWidth) / 2 + 1, MAX_BLACK_NAME_SIZE);
     }
 
     /// Handles a pressed mouse button.

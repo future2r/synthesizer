@@ -10,7 +10,6 @@ import javax.imageio.ImageIO;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.TabPane;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.Region;
 
@@ -32,9 +31,6 @@ class ReadmeScreenshotTest {
 
     /// The chord: C major over two octaves (C4, E4, G4, C5).
     private static final int[] CHORD = {60, 64, 67, 72};
-
-    /// The view card shown: the partials that sound, colored by note.
-    private static final int VIEW_TAB = 0;
 
     @Test
     void renderReadmeScreenshot() throws Exception {
@@ -65,7 +61,6 @@ class ReadmeScreenshotTest {
         SynthesizerRendering.render(synthesizer, 0.5);
 
         final var scene = new Scene(root);
-        ((TabPane) root.lookup("TabPane")).getSelectionModel().select(VIEW_TAB);
         markPressed(root);
         root.applyCss();
         root.layout();
@@ -94,8 +89,6 @@ class ReadmeScreenshotTest {
     private static void refreshViews(final Node node) {
         if (node instanceof CanvasView view) {
             view.refresh();
-        } else if (node instanceof TabPane tabs) {
-            tabs.getTabs().forEach(tab -> refreshViews(tab.getContent()));
         } else if (node instanceof Parent parent) {
             parent.getChildrenUnmodifiable().forEach(ReadmeScreenshotTest::refreshViews);
         }

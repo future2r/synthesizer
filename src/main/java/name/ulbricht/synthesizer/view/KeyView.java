@@ -28,7 +28,9 @@ public final class KeyView extends Label {
     public KeyView(final int note) {
         this.note = note;
         this.sharp = Pitch.isSharp(note);
-        this.name = Pitch.getName(note);
+        // A black key is too narrow for its longer name in one line, so the octave goes below the note
+        final var fullName = Pitch.getName(note);
+        this.name = this.sharp ? fullName.replaceFirst("(?=\\d+$)", "\n") : fullName;
 
         getStyleClass().addAll("key", this.sharp ? "black" : "white");
 
@@ -61,5 +63,13 @@ public final class KeyView extends Label {
     /// @param visible `true` to show the name
     public void setNameVisible(final boolean visible) {
         setText(visible ? this.name : "");
+    }
+
+    /// Sets the font size of the name.
+    ///
+    /// @param size the size in pixels
+    public void setNameSize(final double size) {
+        // The style sheet would override a font set directly
+        setStyle("-fx-font-size: " + size + "px");
     }
 }

@@ -170,16 +170,25 @@ class KeyboardViewTest {
         layOut(52 * 18);
         assertEquals(52, namedNotes().size());
 
-        // A black key is 60 percent as wide as a white one: 18 pixels are too narrow for its longer name
-        layOut(52 * 30);
+        // A black key is 60 percent as wide as a white one: 11.4 pixels are too narrow for its longer name
+        layOut(52 * 19);
         assertEquals(52, namedNotes().size());
 
-        layOut(52 * 40);
+        // The smallest width of the window
+        layOut(1060);
         assertEquals(88, namedNotes().size());
 
         this.keyboard.setShowLabels(false);
         this.keyboard.layout();
         assertEquals(List.of(), namedNotes());
+    }
+
+    @Test
+    void namesOfBlackKeysShrinkWithTheKeys() {
+        assertEquals(7, KeyboardView.toBlackNameSize(12.2));
+        assertEquals(8, KeyboardView.toBlackNameSize(14.8));
+        assertEquals(9, KeyboardView.toBlackNameSize(16));
+        assertEquals(9, KeyboardView.toBlackNameSize(30));
     }
 
     private void layOut(final double width) {

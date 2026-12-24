@@ -1,7 +1,6 @@
 package name.ulbricht.synthesizer.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -11,7 +10,6 @@ import javafx.scene.image.Image;
 import org.junit.jupiter.api.Test;
 
 import name.ulbricht.synthesizer.InMemoryPreferencesFactory;
-import name.ulbricht.synthesizer.audio.AdditiveInstrument;
 import name.ulbricht.synthesizer.audio.Synthesizer;
 import name.ulbricht.synthesizer.audio.SynthesizerRendering;
 
@@ -112,24 +110,6 @@ class SpectrumViewTest {
         assertEquals(2, colored);
     }
 
-    @Test
-    void hintIsShownWhileThereIsNothingToSee() throws Exception {
-        InMemoryPreferencesFactory.reset();
-        final var synthesizer = new Synthesizer();
-        final var viewModel = new MainViewModel(synthesizer, List.of());
-        viewModel.setInstrument(AdditiveInstrument.CHURCH_BELL);
-        assertTrue(hasHint(draw(viewModel)), "nothing has been played");
-
-        viewModel.noteOn(60);
-        SynthesizerRendering.render(synthesizer, 1);
-        assertFalse(hasHint(draw(viewModel)), "the bell sounds");
-
-        // Still held and rendered, but below the 60 decibels the picture covers
-        SynthesizerRendering.render(synthesizer, 9);
-        assertTrue(viewModel.readSpectrum(new int[1], new double[1], new double[1]) > 0);
-        assertTrue(hasHint(draw(viewModel)), "the bell has faded");
-    }
-
     private static Image draw(final MainViewModel viewModel) throws Exception {
         return HeadlessToolkit.call(() -> {
             final var view = new SpectrumView();
@@ -138,19 +118,6 @@ class SpectrumViewTest {
             view.layout();
             return view.snapshot(null, null);
         });
-    }
-
-    /// Returns whether there is gray text in the middle, where no grid line runs.
-    private static boolean hasHint(final Image image) {
-        for (var y = (int) HEIGHT / 2 - 12; y < HEIGHT / 2 + 4; y++) {
-            for (var x = (int) WIDTH / 2 - 30; x < WIDTH / 2 + 30; x++) {
-                final var color = image.getPixelReader().getColor(x, y);
-                if (color.getBrightness() < 0.8 && color.getSaturation() < 0.1) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     /// Returns the hue of the line drawn at a frequency.

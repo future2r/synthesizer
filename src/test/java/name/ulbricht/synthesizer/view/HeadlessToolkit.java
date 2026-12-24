@@ -14,6 +14,8 @@ public final class HeadlessToolkit {
         System.setProperty("prism.order", "sw");
         Platform.startup(() -> {
         });
+        // The toolkit has to outlive the windows of the tests
+        Platform.setImplicitExit(false);
     }
 
     private HeadlessToolkit() {

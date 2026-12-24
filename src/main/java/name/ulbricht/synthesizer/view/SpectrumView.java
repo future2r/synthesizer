@@ -3,7 +3,6 @@ package name.ulbricht.synthesizer.view;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import javafx.scene.text.TextAlignment;
-import name.ulbricht.synthesizer.Messages;
 
 /// Draws every partial that currently sounds as a line at its own frequency, within the range of human
 /// hearing from 20 Hz to 20 kHz.
@@ -89,7 +88,6 @@ public final class SpectrumView extends CanvasView {
         }
 
         final var count = this.viewModel.readSpectrum(this.notes, this.frequencies, this.levels);
-        var empty = true;
 
         graphics.setLineWidth(PARTIAL_WIDTH);
 
@@ -106,14 +104,9 @@ public final class SpectrumView extends CanvasView {
 
             graphics.setStroke(toColor(this.notes[index]));
             strokeVerticalLine(graphics, toX(frequency, width), y, height);
-            empty = false;
         }
 
         graphics.setLineWidth(1);
-
-        if (empty) {
-            drawHint(graphics, width, height);
-        }
     }
 
     /// Draws the grid of both scales together with their labels.
@@ -149,19 +142,6 @@ public final class SpectrumView extends CanvasView {
         }
     }
 
-    /// Draws the hint shown while there is no partial to see.
-    ///
-    /// Without it an empty area looks like a defect rather than like silence.
-    ///
-    /// @param graphics the graphics to draw on
-    /// @param width    the width of the area
-    /// @param height   the height of the area
-    private static void drawHint(final GraphicsContext graphics, final double width, final double height) {
-        graphics.setFill(LABEL_COLOR);
-        graphics.setTextAlign(TextAlignment.CENTER);
-        graphics.fillText(Messages.getString("view.hint"), width / 2, height / 2);
-    }
-
     /// Returns the color the partials of a note are drawn in.
     ///
     /// The hue follows the pitch class, so all octaves of one note share a color and the partials of a
@@ -171,7 +151,7 @@ public final class SpectrumView extends CanvasView {
     /// @return the color
     private static Color toColor(final int note) {
         final var hue = Math.floorMod(note, SEMITONES_PER_OCTAVE) * (360.0 / SEMITONES_PER_OCTAVE);
-        return Color.hsb(hue, 0.7, 0.75);
+        return Color.hsb(hue, 0.6, 1);
     }
 
     /// Returns the label of a frequency on the grid.

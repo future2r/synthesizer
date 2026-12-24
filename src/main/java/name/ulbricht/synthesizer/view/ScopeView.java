@@ -16,9 +16,6 @@ public final class ScopeView extends CanvasView {
     /// Distance of a label from the edge of the area.
     private static final double LABEL_MARGIN = 4;
 
-    private static final Color LEFT_COLOR = Color.rgb(0x1F, 0x77, 0xB4);
-    private static final Color RIGHT_COLOR = Color.rgb(0xD9, 0x69, 0x1A);
-
     private MainViewModel viewModel;
 
     private float[] left = new float[0];
@@ -48,16 +45,16 @@ public final class ScopeView extends CanvasView {
         final var curveHeight = (height - GAP) / 2;
 
         if (this.viewModel == null) {
-            drawChannel(graphics, 0, width, curveHeight, this.left, 0, 0, LEFT_COLOR, "L");
-            drawChannel(graphics, curveHeight + GAP, width, curveHeight, this.right, 0, 0, RIGHT_COLOR, "R");
+            drawChannel(graphics, 0, width, curveHeight, this.left, 0, 0, PRIMARY_COLOR, "L");
+            drawChannel(graphics, curveHeight + GAP, width, curveHeight, this.right, 0, 0, SECONDARY_COLOR, "R");
             return;
         }
 
         final var count = this.viewModel.readWaveform(this.left, this.right);
         final var start = findTrigger(this.left, this.right, count, this.displayFrames);
 
-        drawChannel(graphics, 0, width, curveHeight, this.left, count, start, LEFT_COLOR, "L");
-        drawChannel(graphics, curveHeight + GAP, width, curveHeight, this.right, count, start, RIGHT_COLOR, "R");
+        drawChannel(graphics, 0, width, curveHeight, this.left, count, start, PRIMARY_COLOR, "L");
+        drawChannel(graphics, curveHeight + GAP, width, curveHeight, this.right, count, start, SECONDARY_COLOR, "R");
     }
 
     /// Finds the position the display starts drawing at.
