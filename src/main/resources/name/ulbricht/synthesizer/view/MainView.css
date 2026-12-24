@@ -190,34 +190,60 @@
     -fx-background-color: #202020;
 }
 
+/* The keys are seen from above and slightly from the front. A key that is played gets no colour: it goes down, so its
+   front disappears and the keys beside it cast a shadow on it. The upper end lies in the shadow of the panel. */
 .key {
     -fx-font-size: 9px;
-    -fx-padding: 0 2px 4px 2px;
-    -fx-border-width: 1px;
-    -fx-background-radius: 0 0 3px 3px;
-    -fx-border-radius: 0 0 3px 3px;
 }
 
+/* From the back to the front: the gap between the keys, the front, its bright upper edge and the top */
 .key.white {
-    -fx-background-color: linear-gradient(to bottom, #ffffff 0%, #ededed 100%);
-    -fx-border-color: #909090;
-    -fx-text-fill: #707070;
+    -fx-padding: 0 2px 17px 2px;
+    -fx-background-color: #161616,
+        linear-gradient(to bottom, #cfccc4 92%, #a5a29a 100%),
+        #ffffff,
+        linear-gradient(to bottom, #8f8d88 0%, #dedcd6 4%, #f7f6f2 14%, #fdfcf9 100%);
+    -fx-background-insets: 0, 0 1px 1px 0, 0 1px 13px 0, 0 1px 14px 0;
+    -fx-background-radius: 0, 0 0 3px 3px, 0 0 3px 3px, 0 0 3px 3px;
+    -fx-text-fill: #55534e;
 }
 
+/* From the back to the front: the gap, the top and the shadows from the left, the right and above */
 .key.white:active {
-    -fx-background-color: linear-gradient(to bottom, #cfe0f5 0%, #9dc0e8 100%);
-    -fx-text-fill: #204060;
+    -fx-padding: 0 2px 6px 2px;
+    -fx-background-color: #161616,
+        linear-gradient(to bottom, #b9b7b1 0%, #dddbd5 25%, #e9e7e1 100%),
+        linear-gradient(from 0px 0px to 8px 0px, rgba(0, 0, 0, 0.5), transparent),
+        linear-gradient(to left, rgba(0, 0, 0, 0.3) 0%, transparent 25%),
+        linear-gradient(from 0px 0px to 0px 18px, rgba(0, 0, 0, 0.6), transparent);
+    -fx-background-insets: 0, 0 1px 3px 0;
+    -fx-background-radius: 0, 0 0 3px 3px;
 }
 
+/* From the back to the front: the body, the sloping front, its bright upper edge, the slightly curved top and the
+   shadow of the panel. The lowest pixels stay free, a key that is played reaches down to them. */
 .key.black {
-    -fx-padding: 0 0 4px 0;
+    -fx-padding: 0 0 17px 0;
     -fx-text-alignment: center;
-    -fx-background-color: linear-gradient(to bottom, #383838 0%, #101010 100%);
-    -fx-border-color: #000000;
-    -fx-text-fill: #a8a8a8;
+    -fx-background-color: #09090a,
+        linear-gradient(to bottom, #19191a 84%, #737377 85%, #4a4a4e 88%, #161617 97%),
+        #96969b,
+        linear-gradient(to right, #1b1b1d 0%, #4c4c50 25%, #3a3a3d 50%, #19191a 100%),
+        linear-gradient(from 0px 0px to 0px 60px, rgba(0, 0, 0, 0.6), transparent);
+    -fx-background-insets: 0 0 3px 0, 0 1px 4px 1px, 0 2px 15px 2px, 0 2px 16px 2px, 0 2px 16px 2px;
+    -fx-background-radius: 0 0 3px 3px, 0 0 2px 2px, 0 0 3px 3px, 0 0 3px 3px, 0 0 3px 3px;
+    -fx-text-fill: #d6d3ca;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.6), 9px, 0, 0, 3px);
 }
 
 .key.black:active {
-    -fx-background-color: linear-gradient(to bottom, #4d6f95 0%, #27496e 100%);
-    -fx-text-fill: #dce8f4;
+    -fx-padding: 0 0 7px 0;
+    -fx-background-color: #09090a,
+        #1d1d1f,
+        linear-gradient(to right, #0f0f10 0%, #2d2d30 25%, #232325 50%, #0f0f10 100%),
+        linear-gradient(from 0px 0px to 0px 60px, rgba(0, 0, 0, 0.6), transparent);
+    -fx-background-insets: 0, 0 1px 1px 1px, 0 2px 5px 2px, 0 2px 5px 2px;
+    -fx-background-radius: 0 0 3px 3px, 0 0 2px 2px, 0 0 3px 3px, 0 0 3px 3px;
+    -fx-text-fill: #a8a69f;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.35), 4px, 0, 0, 1px);
 }

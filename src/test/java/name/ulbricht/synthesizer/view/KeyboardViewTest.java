@@ -9,11 +9,13 @@ import java.util.List;
 import javafx.css.PseudoClass;
 import javafx.event.Event;
 import javafx.event.EventType;
+import javafx.scene.effect.DropShadow;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.input.TouchEvent;
 import javafx.scene.input.TouchPoint;
+import javafx.scene.paint.Color;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +67,16 @@ class KeyboardViewTest {
         mouse(MouseEvent.MOUSE_PRESSED, A_SHARP_0, BLACK_Y, true, false);
 
         assertEquals(List.of("on 22"), this.events);
+    }
+
+    @Test
+    void shadowOfABlackKeyBelongsToTheWhiteOne() {
+        keys().stream().filter(KeyView::isSharp).forEach(key -> key.setEffect(new DropShadow(20, Color.BLACK)));
+
+        // The black key is 12 pixels wide
+        mouse(MouseEvent.MOUSE_PRESSED, A_SHARP_0 - 8, BLACK_Y, true, false);
+
+        assertEquals(List.of("on 21"), this.events);
     }
 
     @Test

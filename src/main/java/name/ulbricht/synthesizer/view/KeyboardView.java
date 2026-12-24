@@ -345,7 +345,8 @@ public final class KeyboardView extends Region {
 
         for (final var child : getChildren().reversed()) {
             final var key = (KeyView) child;
-            if (key.getBoundsInParent().contains(position)) {
+            // The bounds in the parent would include the shadow of a black key
+            if (key.getLayoutBounds().contains(key.parentToLocal(position))) {
                 return key;
             }
         }
