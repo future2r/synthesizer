@@ -41,7 +41,8 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
   which `maven.compiler.release` forbids, and the POM keeps `release`.
 - Packages: `audio` (sound engine, no JavaFX), `view` (FXML view `MainView.fxml`, `MainViewController`
   binding the controls to `MainViewModel`, which owns the `Synthesizer` and holds the settings as
-  properties; canvas views for partials, waveform and instrument;
+  properties; canvas views for partials, waveform and instrument, and others in their place while a MIDI device plays, for
+  which there is no audio to show;
   the controls `Knob`, `EndlessWheel` and `TextDisplay`). Texts are in
   `src/main/resources/name/ulbricht/synthesizer/i18n` (English and German); note names are part of
   the translation.

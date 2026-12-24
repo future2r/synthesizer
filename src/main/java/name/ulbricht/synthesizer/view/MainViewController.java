@@ -74,7 +74,11 @@ public final class MainViewController {
     @FXML
     private InstrumentView instrumentView;
     @FXML
-    private Label midiHintLabel;
+    private NoteHistoryView noteHistoryView;
+    @FXML
+    private NotationView notationView;
+    @FXML
+    private MidiChannelView midiChannelView;
 
     @FXML
     private KeyboardView keyboardView;
@@ -124,12 +128,14 @@ public final class MainViewController {
         connectSoundSource();
         connectInstrument();
 
-        // While a MIDI device plays, there is nothing to watch: the screens stay dark except for a hint
+        // The sound of a MIDI device cannot be watched, so the screens show what is played and sent instead
         final var midi = this.viewModel.midiProperty();
         this.spectrumView.visibleProperty().bind(midi.not());
         this.scopeView.visibleProperty().bind(midi.not());
         this.instrumentView.visibleProperty().bind(midi.not());
-        this.midiHintLabel.visibleProperty().bind(midi);
+        this.noteHistoryView.visibleProperty().bind(midi);
+        this.notationView.visibleProperty().bind(midi);
+        this.midiChannelView.visibleProperty().bind(midi);
 
         this.viewModel.setOnMidiFailure(this::reportMidiFailure);
 
@@ -157,6 +163,9 @@ public final class MainViewController {
 
         this.spectrumView.setViewModel(this.viewModel);
         this.scopeView.setViewModel(this.viewModel);
+        this.noteHistoryView.setViewModel(this.viewModel);
+        this.notationView.setViewModel(this.viewModel);
+        this.midiChannelView.setViewModel(this.viewModel);
 
         // The instrument sheet shows no movement, so it is drawn when its subject changes rather than
         // once per frame
@@ -259,8 +268,10 @@ public final class MainViewController {
 
     /// Redraws the views that show something moving.
     private void redrawViews() {
-        // While a MIDI device plays, the views are hidden and would show nothing anyway
+        // Only the views of the selected sound source are visible
         if (this.viewModel.isMidi()) {
+            this.noteHistoryView.refresh();
+            this.notationView.refresh();
             return;
         }
 

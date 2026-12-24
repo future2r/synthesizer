@@ -114,7 +114,7 @@ once and keeps it until the last of them has left.
 
 Each of the three screens above the settings shows one view of the sound. Partials and waveform are redrawn with
 every frame, the instrument sheet only when another instrument is selected. While a MIDI device plays, the
-screens are dark.
+screens show [what is played and sent](#playing-a-midi-device) instead.
 
 All three screens share a grid of ten columns and eight rows. The labels stand in the margins around it, so
 no line crosses them. Partials and waveform **glow after** like the phosphor of a tube: instead of being
@@ -301,8 +301,17 @@ A MIDI device offers no standard way to retune A4, so the concert pitch bends th
 the additive synthesis, the bend reaches the notes that already sound as well.
 
 The device plays on its own audio output, so its sound never passes through the application. The
-partials, the waveform and the instrument sheet would stay empty; the screens are dark while a MIDI device
-plays. The delay between a key and its sound is the device's own: Gervill buffers about 120 ms when it
+screens therefore show what the application does know, under the names printed in a second color:
+
+* **Note history** in place of the partials: the keys of the last five seconds, moving to the left. A bar is as
+  long as its key was held, not as long as its note sounded.
+* **Notes** in place of the waveform: the notes held on a grand staff, with the name of the chord they make up.
+  Triads and seventh chords are recognized in every inversion; a slash precedes the lowest note if it is not the
+  root. Very low and very high notes are written one or two octaves closer to the middle, marked with 8vb, 15mb, 8va or 15ma.
+* **Instrument** keeps its name: the eight programs of the General MIDI group around the selected one, and the
+  values sent for volume, balance and concert pitch.
+
+The delay between a key and its sound is the device's own: Gervill buffers about 120 ms when it
 opens its line itself, and the Windows synthesizer is known for a similar delay. Gervill could render
 into the line of this application instead, with the delay of the additive synthesis, but only through
 `com.sun.media.sound.AudioSynthesizer`, which `java.desktop` does not export.
@@ -410,6 +419,7 @@ The project is organized as a single-module Maven project:
     * `ConcertPitch` - The pitch the keyboard is tuned to, given as the frequency of A4
     * `MidiOutput` - Plays the notes on a MIDI device and sends it the settings
     * `MidiProgram` - One of the 128 sounds of General MIDI
+    * `Chord` - Finds the chord some notes make up
 * `src/main/java/name/ulbricht/synthesizer/view/` - JavaFX views following the MVVM pattern
     * `MainView` - Loads the view from FXML and hands the loader back
     * `MainViewController` - Binds the controls to the view model
@@ -427,6 +437,8 @@ The project is organized as a single-module Maven project:
     * `SpectrumView` - Every sounding partial as a line at its own frequency
     * `ScopeView` - The waveform of both channels, triggered so it stands still
     * `InstrumentView` - Partials of the selected instrument and the course of a note
+    * `NoteHistoryView`, `NotationView`, `MidiChannelView` - What the screens show while a MIDI device plays
+    * `NoteHistory` - The keys played on the MIDI device in the last seconds
 * `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations, and the
   window icons in `icons/`, generated
 * `src/test/java/` - JUnit tests; none of them needs an audio device or a display.

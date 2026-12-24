@@ -74,6 +74,9 @@ public final class MainViewModel {
     /// The keys held down, so that switching the sound source can release their notes where they sound.
     private final BitSet heldNotes = new BitSet();
 
+    /// The notes played on a MIDI device.
+    private final NoteHistory noteHistory = new NoteHistory();
+
     private final int[] soundingNotes = new int[SpectrumSnapshot.getCapacity()];
     private final double[] soundingFrequencies = new double[SpectrumSnapshot.getCapacity()];
     private final double[] soundingLevels = new double[SpectrumSnapshot.getCapacity()];
@@ -209,6 +212,7 @@ public final class MainViewModel {
             output.close();
         }
 
+        this.noteHistory.clear();
         this.midi.set(newSource instanceof SoundSource.Midi);
 
         if (this.started && newSource instanceof SoundSource.Midi(var output)) {
@@ -318,7 +322,10 @@ public final class MainViewModel {
         switch (getSoundSource()) {
             case SoundSource.Additive _ -> this.synthesizer.noteOn(midiNote,
                     Pitch.toFrequency(midiNote, getConcertPitch().getFrequency()));
-            case SoundSource.Midi(var output) -> output.noteOn(midiNote);
+            case SoundSource.Midi(var output) -> {
+                output.noteOn(midiNote);
+                this.noteHistory.noteOn(midiNote);
+            }
         }
     }
 
@@ -327,7 +334,13 @@ public final class MainViewModel {
     /// @param midiNote the MIDI note number
     public void noteOff(final int midiNote) {
         this.heldNotes.clear(midiNote);
+        this.noteHistory.noteOff(midiNote);
         noteOff(getSoundSource(), midiNote);
+    }
+
+    /// {@return the notes played on the MIDI device since it was selected}
+    NoteHistory getNoteHistory() {
+        return this.noteHistory;
     }
 
     /// Releases a note on a sound source.

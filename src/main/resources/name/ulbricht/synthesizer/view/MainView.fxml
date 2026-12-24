@@ -15,6 +15,9 @@
 <?import name.ulbricht.synthesizer.view.KeyboardView?>
 <?import name.ulbricht.synthesizer.view.Knob?>
 <?import name.ulbricht.synthesizer.view.MainViewModel?>
+<?import name.ulbricht.synthesizer.view.MidiChannelView?>
+<?import name.ulbricht.synthesizer.view.NotationView?>
+<?import name.ulbricht.synthesizer.view.NoteHistoryView?>
 <?import name.ulbricht.synthesizer.view.ScopeView?>
 <?import name.ulbricht.synthesizer.view.SpectrumView?>
 <?import name.ulbricht.synthesizer.view.TextDisplay?>
@@ -34,27 +37,36 @@
     <center>
 
         <!-- The screens show what the additive synthesizer renders. A MIDI device plays on its own audio
-             output, so while one is selected they are dark, and a hint takes the place of the waveform. -->
+             output, so while one is selected they show what is played and sent instead. Both names are printed
+             below a screen, because neither of them can change. -->
         <HBox styleClass="screens">
 
             <VBox styleClass="screen" HBox.hgrow="ALWAYS">
                 <StackPane styleClass="bezel" VBox.vgrow="ALWAYS">
                     <SpectrumView fx:id="spectrumView" />
+                    <NoteHistoryView fx:id="noteHistoryView" />
                 </StackPane>
-                <Label text="%view.spectrum" />
+                <HBox styleClass="screen-names">
+                    <Label text="%view.spectrum" />
+                    <Label styleClass="midi-name" text="%view.noteHistory" />
+                </HBox>
             </VBox>
 
             <VBox styleClass="screen" HBox.hgrow="ALWAYS">
                 <StackPane styleClass="bezel" VBox.vgrow="ALWAYS">
                     <ScopeView fx:id="scopeView" />
-                    <Label fx:id="midiHintLabel" styleClass="midi-hint" text="%view.midi" wrapText="true" />
+                    <NotationView fx:id="notationView" />
                 </StackPane>
-                <Label text="%view.scope" />
+                <HBox styleClass="screen-names">
+                    <Label text="%view.scope" />
+                    <Label styleClass="midi-name" text="%view.notation" />
+                </HBox>
             </VBox>
 
             <VBox styleClass="screen" HBox.hgrow="ALWAYS">
                 <StackPane styleClass="bezel" VBox.vgrow="ALWAYS">
                     <InstrumentView fx:id="instrumentView" />
+                    <MidiChannelView fx:id="midiChannelView" />
                 </StackPane>
                 <Label text="%view.instrument" />
             </VBox>

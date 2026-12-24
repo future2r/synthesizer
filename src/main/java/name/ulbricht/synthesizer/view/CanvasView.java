@@ -61,12 +61,17 @@ public abstract class CanvasView extends Region {
     /// Color of the other lines of the grid.
     private static final Color GRID_COLOR = Color.gray(1, 0.08);
 
+    /// Number of semitones an octave is divided into, which is how many hues the notes use.
+    private static final int SEMITONES_PER_OCTAVE = 12;
+
     /// Smallest area that is still worth drawing.
     private static final double MIN_AREA_SIZE = 16;
 
     private static final double TOP_MARGIN = 2;
     private static final double RIGHT_MARGIN = 2;
-    private static final double BOTTOM_MARGIN = 16;
+
+    /// Height of the margin below the grid.
+    protected static final double BOTTOM_MARGIN = 16;
 
     private static final Font LABEL_FONT = Font.font(11);
 
@@ -135,6 +140,7 @@ public abstract class CanvasView extends Region {
         // The default ends reach half the width of a line beyond it, which would lengthen the wide ones
         graphics.setLineCap(StrokeLineCap.BUTT);
         graphics.translate(this.leftMargin, TOP_MARGIN);
+        graphics.setFont(LABEL_FONT);
         drawTraces(graphics, width, height);
         graphics.restore();
     }
@@ -155,7 +161,9 @@ public abstract class CanvasView extends Region {
         graphics.save();
         graphics.translate(this.leftMargin, TOP_MARGIN);
         graphics.setFont(LABEL_FONT);
-        drawGrid(graphics, width, height);
+        if (hasGrid()) {
+            drawGrid(graphics, width, height);
+        }
         drawScale(graphics, width, height);
         graphics.restore();
     }
@@ -202,6 +210,13 @@ public abstract class CanvasView extends Region {
         return 1 - Math.exp(-elapsed / GLOW_TIME);
     }
 
+    /// Returns whether the picture has a grid. A view full of texts has none, because its lines would cross them.
+    ///
+    /// @return `true` unless overridden
+    protected boolean hasGrid() {
+        return true;
+    }
+
     /// Draws the labels of the grid and everything else that stands still.
     ///
     /// The origin is the upper left corner of the grid; the labels stand in the margins around it.
@@ -245,6 +260,18 @@ public abstract class CanvasView extends Region {
         }
 
         return decibels / FLOOR_DECIBELS;
+    }
+
+    /// Returns the color a note is drawn in.
+    ///
+    /// The hue follows the pitch class, so all octaves of one note share a color and the notes of a chord
+    /// stay distinguishable.
+    ///
+    /// @param note the MIDI note number
+    /// @return the color
+    protected static Color toNoteColor(final int note) {
+        final var hue = Math.floorMod(note, SEMITONES_PER_OCTAVE) * (360.0 / SEMITONES_PER_OCTAVE);
+        return Color.hsb(hue, 0.6, 1);
     }
 
     /// Returns the time a column of the grid covers, the smallest of the usual steps 1, 2, 5, 10 and so on

@@ -159,6 +159,26 @@ class MainViewModelTest {
     }
 
     @Test
+    void onlyNotesOfTheMidiDeviceAreRemembered() {
+        final var history = this.viewModel.getNoteHistory();
+        this.viewModel.noteOn(A4);
+        assertEquals(List.of(), history.getEntries());
+
+        // The key is still down, but the device does not play its note
+        this.viewModel.setSoundSource(this.midi);
+        assertEquals(List.of(), history.getHeldNotes());
+
+        this.viewModel.noteOn(A4 + 3);
+        assertEquals(List.of(A4 + 3), history.getHeldNotes());
+        this.viewModel.noteOff(A4 + 3);
+        assertEquals(List.of(), history.getHeldNotes());
+        assertEquals(1, history.getEntries().size());
+
+        this.viewModel.setSoundSource(SoundSource.ADDITIVE);
+        assertEquals(List.of(), history.getEntries());
+    }
+
+    @Test
     void settingsReachTheMidiDevice() {
         this.viewModel.setVolume(1);
         this.viewModel.setBalance(1);

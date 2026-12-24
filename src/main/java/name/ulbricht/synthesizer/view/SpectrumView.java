@@ -2,7 +2,6 @@ package name.ulbricht.synthesizer.view;
 
 import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.paint.Color;
 import javafx.scene.text.TextAlignment;
 
 /// Draws every partial that currently sounds as a line at its own frequency, over the ten octaves
@@ -31,9 +30,6 @@ public final class SpectrumView extends CanvasView {
 
     /// Distance of a label from the left edge of the grid.
     private static final double LABEL_MARGIN = 5;
-
-    /// Number of semitones an octave is divided into, which is how many hues the partials use.
-    private static final int SEMITONES_PER_OCTAVE = 12;
 
     private MainViewModel viewModel;
 
@@ -102,7 +98,7 @@ public final class SpectrumView extends CanvasView {
             }
 
             final var x = toX(frequency, width);
-            final var color = toColor(this.notes[index]);
+            final var color = toNoteColor(this.notes[index]);
             graphics.setStroke(toShine(color));
             graphics.setLineWidth(SHINE_WIDTH);
             strokeVerticalLine(graphics, x, y, height);
@@ -127,18 +123,6 @@ public final class SpectrumView extends CanvasView {
         for (var row = LABEL_DISTANCE; row < ROWS; row += LABEL_DISTANCE) {
             graphics.fillText("%.0f".formatted(FLOOR_DECIBELS * row / ROWS), -LABEL_MARGIN, row * height / ROWS);
         }
-    }
-
-    /// Returns the color the partials of a note are drawn in.
-    ///
-    /// The hue follows the pitch class, so all octaves of one note share a color and the partials of a
-    /// chord stay distinguishable.
-    ///
-    /// @param note the MIDI note number
-    /// @return the color
-    private static Color toColor(final int note) {
-        final var hue = Math.floorMod(note, SEMITONES_PER_OCTAVE) * (360.0 / SEMITONES_PER_OCTAVE);
-        return Color.hsb(hue, 0.6, 1);
     }
 
     /// Returns the label of a frequency on the grid.

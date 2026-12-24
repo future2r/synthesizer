@@ -34,10 +34,14 @@
     -fx-background-color: transparent;
 }
 
-/* Takes the place of the waveform while a MIDI device plays */
-.front-panel .midi-hint {
-    -fx-text-alignment: center;
-    -fx-text-fill: #b2beb7;
+.screen-names {
+    -fx-alignment: center;
+    -fx-spacing: 14px;
+}
+
+/* What a screen shows while a MIDI device plays, printed in a second color */
+.front-panel .midi-name {
+    -fx-text-fill: #e0b36a;
 }
 
 .controls {

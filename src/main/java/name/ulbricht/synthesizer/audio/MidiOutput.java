@@ -46,7 +46,7 @@ public final class MidiOutput {
     private static final int PITCH_BEND_RANGE = 2;
 
     /// Frequency of A4 the devices are tuned to.
-    private static final double DEVICE_PITCH = 440;
+    public static final double DEVICE_PITCH = 440;
 
     // Controller numbers
     private static final int DATA_ENTRY = 6;
@@ -203,7 +203,7 @@ public final class MidiOutput {
     ///
     /// @param volume the volume from 0 to 1
     /// @return the controller value from 0 to 127
-    static int toVolume(final double volume) {
+    public static int toVolume(final double volume) {
         return (int) Math.round(Math.sqrt(Math.clamp(volume, 0, 1)) * MAX_VALUE);
     }
 
@@ -211,7 +211,7 @@ public final class MidiOutput {
     ///
     /// @param balance the position from -1 to 1
     /// @return the controller value from 0 for fully left over 64 for centered to 127 for fully right
-    static int toPan(final double balance) {
+    public static int toPan(final double balance) {
         final var clamped = Math.clamp(balance, -1, 1);
         // The center is not in the middle of 0 to 127, so the two sides have different lengths
         final var side = clamped < 0 ? PAN_CENTER : MAX_VALUE - PAN_CENTER;

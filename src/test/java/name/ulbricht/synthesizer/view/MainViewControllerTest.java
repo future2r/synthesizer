@@ -122,7 +122,7 @@ class MainViewControllerTest {
         final EndlessWheel sources = get("soundSourceWheel");
         final EndlessWheel instruments = get("instrumentWheel");
         final Node views = get("scopeView");
-        final Label hint = get("midiHintLabel");
+        final var midiViews = List.<Node>of(get("noteHistoryView"), get("notationView"), get("midiChannelView"));
         final var midi = new SoundSource.Midi(this.midiOutput);
 
         HeadlessToolkit.call(() -> {
@@ -131,7 +131,7 @@ class MainViewControllerTest {
         });
         assertDisplay(Messages.getString("soundSource.additive"), "01 " + Messages.getString("instrument.sine"));
         assertTrue(views.isVisible());
-        assertFalse(hint.isVisible());
+        assertTrue(midiViews.stream().noneMatch(Node::isVisible));
         assertFalse(instruments.isAccelerated());
 
         // The device shows at once, but it is selected only once the wheel rests
@@ -154,7 +154,7 @@ class MainViewControllerTest {
         // The standard counts the programs from 1
         assertDisplay(device, "041 " + Messages.getString("midiProgram.40"));
         assertFalse(views.isVisible());
-        assertTrue(hint.isVisible());
+        assertTrue(midiViews.stream().allMatch(Node::isVisible));
         assertTrue(instruments.isAccelerated());
 
         HeadlessToolkit.call(() -> {
@@ -164,6 +164,31 @@ class MainViewControllerTest {
         waitForSoundSource(SoundSource.ADDITIVE);
         assertDisplay(Messages.getString("soundSource.additive"), "01 " + Messages.getString("instrument.sine"));
         assertTrue(views.isVisible());
+    }
+
+    @Test
+    void midiViewsAreRedrawn() throws Exception {
+        final Node channel = get("midiChannelView");
+        HeadlessToolkit.call(() -> {
+            this.viewModel.setSoundSource(new SoundSource.Midi(this.midiOutput));
+            return null;
+        });
+
+        assertRedrawn(get("noteHistoryView"), 69);
+        assertRedrawn(get("notationView"), 72);
+
+        // Every setting changes the picture at once
+        final var settings = List.<Runnable>of(() -> this.viewModel.setMidiProgram(new MidiProgram(1)),
+                () -> this.viewModel.setVolume(0.9), () -> this.viewModel.setBalance(-1),
+                () -> this.viewModel.setConcertPitch(ConcertPitch.BAROQUE));
+        for (final var setting : settings) {
+            final var before = snapshot(channel);
+            HeadlessToolkit.call(() -> {
+                setting.run();
+                return null;
+            });
+            assertFalse(isSame(before, snapshot(channel)));
+        }
     }
 
     @Test
@@ -391,7 +416,10 @@ class MainViewControllerTest {
     /// Plays a note and waits for a view to show it without being asked to.
     private void assertRedrawn(final Node view, final int note) throws Exception {
         final var before = snapshot(view);
-        this.viewModel.noteOn(note);
+        HeadlessToolkit.call(() -> {
+            this.viewModel.noteOn(note);
+            return null;
+        });
         SynthesizerRendering.render(this.synthesizer, 0.1);
 
         final var deadline = System.currentTimeMillis() + REDRAW_TIME;
