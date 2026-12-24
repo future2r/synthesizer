@@ -2,11 +2,11 @@
 
 Polyphonic additive synthesizer with Java 27 and JavaFX 27, built with FXML and the MVVM pattern.
 
-![Synthesizer: a C major chord on the organ, its partials colored by note above the keyboard with the four pressed keys](docs/screenshot.png)
+![Synthesizer: a C major chord on the organ, three screens with its partials, waveform and instrument sheet above the knobs and the keyboard with the four pressed keys](docs/screenshot.png)
 
-The lower part of the window shows the full keyboard of a piano, the upper part holds the settings, and
-between them the sound can be watched. Notes are played with the mouse or, on a device that supports
-it, with several fingers at once. The sound is not played from files: the application renders every
+The window looks like the front panel of a synthesizer: three screens on which the sound can be watched,
+below them the settings as displays, knobs and a switch, and at the bottom the full keyboard of a piano.
+Notes are played with the mouse or, on a device that supports it, with several fingers at once. The sound is not played from files: the application renders every
 note itself and continuously feeds small blocks of samples to the audio system.
 
 **Current state:** all 88 keys can be played, up to 16 notes sound at the same time. Fourteen
@@ -59,13 +59,13 @@ The picture at the top of this file is rendered without a window and without pla
 | Click a key | Plays its note until the button is released |
 | Drag across the keyboard | Glissando, the note follows the key under the pointer |
 | Touch with several fingers | Plays a chord, every finger holds its own note; a key held by several fingers sounds until the last one leaves it |
-| Sound source | The additive synthesis of this application or one of the MIDI devices of the system |
-| Instrument | Selects one of fourteen instruments, or one of the 128 General MIDI programs of a MIDI device |
-| Volume | 0 % to 100 % |
-| Balance | Fully left to fully right, snaps to the center |
-| Concert pitch | Frequency of A4 from 415 Hz to 443 Hz |
+| Sound source | The buttons beside the display step through the additive synthesis of this application and the MIDI devices of the system; the source is switched once the display has rested for a moment |
+| Instrument | The buttons beside the display step through the items, repeatedly while held: one of fourteen instruments, or one of the 128 General MIDI programs of a MIDI device |
+| Volume | Knob from 0 % to 100 % |
+| Balance | Knob from fully left to fully right, snaps to the center |
+| Concert pitch | Rotary switch for the frequency of A4 from 415 Hz to 443 Hz |
+| Drag a knob up or to the right | Turns it clockwise, down or to the left turns it back; the mouse wheel and the arrow keys turn it in steps |
 | Show key labels | Writes the name of the note on every key |
-| Partials / Waveform / Instrument | Switches between the three views of the sound, hidden while a MIDI device plays |
 
 Instrument and concert pitch apply to the notes played from then on. Notes that are already sounding
 keep the sound and the frequency they started with, just as a string that is already vibrating does
@@ -74,8 +74,10 @@ not change when the instrument is retuned.
 The settings are stored in the user preferences (`java.util.prefs`, node `name/ulbricht/synthesizer`) when
 the application is closed, and restored at the next start.
 
-The key labels disappear on their own once the window gets too narrow for them to be readable. The
-black keys are much narrower than the white ones, so their labels need a considerably wider window.
+Knobs and buttons can be used with one finger while others hold keys.
+
+The black keys are much narrower than the white ones. Their labels are written in two lines, the octave below the
+note, and in a smaller font if the window is narrow, so that they stay visible down to the smallest window.
 
 The application is localized in English and German. The language follows the system, and it can be
 overridden for one run:
@@ -109,8 +111,9 @@ once and keeps it until the last of them has left.
 
 ## Watching the Sound
 
-Three views share a tab pane between the settings and the keyboard. Only the view of the selected tab
-is redrawn, so a further one costs nothing while nobody looks at it.
+Each of the three screens above the settings shows one view of the sound. Partials and waveform are redrawn with
+every frame, the instrument sheet only when another instrument is selected. While a MIDI device plays, the
+screens are dark.
 
 **Partials** shows every partial that currently sounds as a line at its own frequency, within the range
 of human hearing from 20 Hz to 20 kHz. The picture is not computed from the output but read from the synthesizer, which knows the frequency and the level of
@@ -284,7 +287,7 @@ A MIDI device offers no standard way to retune A4, so the concert pitch bends th
 the additive synthesis, the bend reaches the notes that already sound as well.
 
 The device plays on its own audio output, so its sound never passes through the application. The
-partials, the waveform and the instrument sheet would stay empty; they are hidden while a MIDI device
+partials, the waveform and the instrument sheet would stay empty; the screens are dark while a MIDI device
 plays. The delay between a key and its sound is the device's own: Gervill buffers about 120 ms when it
 opens its line itself, and the Windows synthesizer is known for a similar delay. Gervill could render
 into the line of this application instead, with the delay of the additive synthesis, but only through
@@ -401,6 +404,9 @@ The project is organized as a single-module Maven project:
     * `SoundSource` - What plays the keys: the additive synthesis or a MIDI device
     * `KeyboardView` - The 88 keys, their layout and the handling of mouse and touch
     * `KeyView` - One key
+    * `Knob` - A slider in the shape of a knob, turned with mouse, wheel, touch or keys; `KnobSkin` draws it
+    * `SelectionDisplay` - A display with two buttons to step through a list of items
+    * `WindowFocus` - Tells `Knob` and `SelectionDisplay` to let go when the window loses the focus
     * `CanvasView` - Base of the views drawing on a canvas, including the scale of decibels
     * `SpectrumView` - Every sounding partial as a line at its own frequency
     * `ScopeView` - The waveform of both channels, triggered so it stands still

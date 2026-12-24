@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.List;
 
 import javafx.event.Event;
@@ -14,11 +15,8 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.CheckBox;
-import javafx.scene.control.ChoiceBox;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.Slider;
-import javafx.scene.control.TabPane;
+import javafx.scene.control.SpinnerValueFactory.ListSpinnerValueFactory;
 import javafx.scene.image.Image;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
@@ -93,16 +91,16 @@ class MainViewControllerTest {
 
     @Test
     void choicesAndCheckBoxSetTheViewModel() throws Exception {
-        final ChoiceBox<Instrument> instruments = get("instrumentChoiceBox");
-        final ChoiceBox<ConcertPitch> concertPitches = get("concertPitchChoiceBox");
+        final SelectionDisplay<Instrument> instruments = get("instrumentDisplay");
+        final Knob concertPitch = get("concertPitchKnob");
         final CheckBox showKeyLabels = get("showKeyLabelsCheckBox");
         final KeyboardView keyboard = get("keyboardView");
-        assertEquals(Instrument.getAll(), instruments.getItems());
+        assertEquals(Instrument.getAll(), items(instruments));
         assertTrue(keyboard.isShowLabels());
 
         HeadlessToolkit.call(() -> {
-            instruments.setValue(AdditiveInstrument.PIANO);
-            concertPitches.setValue(ConcertPitch.BAROQUE);
+            instruments.getValueFactory().setValue(AdditiveInstrument.PIANO);
+            concertPitch.setValue(0);
             showKeyLabels.setSelected(false);
             return null;
         });
@@ -115,33 +113,34 @@ class MainViewControllerTest {
 
     @Test
     void midiDeviceReplacesInstrumentsAndViews() throws Exception {
-        final ChoiceBox<SoundSource> sources = get("soundSourceChoiceBox");
-        final ChoiceBox<Instrument> instruments = get("instrumentChoiceBox");
-        final ComboBox<MidiProgram> programs = get("midiProgramComboBox");
+        final SelectionDisplay<SoundSource> sources = get("soundSourceDisplay");
+        final SelectionDisplay<Instrument> instruments = get("instrumentDisplay");
+        final SelectionDisplay<MidiProgram> programs = get("midiProgramDisplay");
         final Label instrumentLabel = get("instrumentLabel");
-        final TabPane views = get("viewTabPane");
+        final Node views = get("scopeView");
         final Label hint = get("midiHintLabel");
         final var midi = new SoundSource.Midi(this.midiOutput);
 
-        assertEquals(List.of(SoundSource.ADDITIVE, midi), sources.getItems());
-        assertEquals(Messages.getString("soundSource.additive"), sources.getConverter().toString(SoundSource.ADDITIVE));
+        assertEquals(List.of(SoundSource.ADDITIVE, midi), items(sources));
+        assertEquals(Messages.getString("soundSource.additive"),
+                sources.getValueFactory().getConverter().toString(SoundSource.ADDITIVE));
         assertEquals(Messages.getString("soundSource.midi").formatted("Test synthesizer"),
-                sources.getConverter().toString(midi));
+                sources.getValueFactory().getConverter().toString(midi));
         assertTrue(instruments.isVisible());
         assertFalse(programs.isVisible());
         assertTrue(views.isVisible());
         assertFalse(hint.isVisible());
 
         HeadlessToolkit.call(() -> {
-            sources.setValue(midi);
-            programs.setValue(new MidiProgram(40));
+            sources.getValueFactory().setValue(midi);
+            programs.getValueFactory().setValue(new MidiProgram(40));
             return null;
         });
+        waitForSoundSource(midi);
 
         assertEquals(midi, this.viewModel.getSoundSource());
         assertEquals(new MidiProgram(40), this.viewModel.getMidiProgram());
         assertFalse(instruments.isVisible());
-        assertFalse(instruments.isManaged());
         assertTrue(programs.isVisible());
         assertEquals(programs, instrumentLabel.getLabelFor());
         assertFalse(views.isVisible());
@@ -149,23 +148,23 @@ class MainViewControllerTest {
 
         // The standard counts the programs from 1
         assertEquals("41 " + Messages.getString("midiProgram.40"),
-                programs.getConverter().toString(new MidiProgram(40)));
+                programs.getValueFactory().getConverter().toString(new MidiProgram(40)));
 
         HeadlessToolkit.call(() -> {
-            sources.setValue(SoundSource.ADDITIVE);
+            sources.getValueFactory().setValue(SoundSource.ADDITIVE);
             return null;
         });
+        waitForSoundSource(SoundSource.ADDITIVE);
         assertTrue(instruments.isVisible());
         assertEquals(instruments, instrumentLabel.getLabelFor());
         assertTrue(views.isVisible());
     }
 
     @Test
-    void arrowKeysMoveTheSlidersInSmallSteps() throws Exception {
-        final Slider volume = get("volumeSlider");
-        final Slider balance = get("balanceSlider");
+    void knobsTurnInSmallSteps() throws Exception {
+        final Knob volume = get("volumeKnob");
+        final Knob balance = get("balanceKnob");
 
-        // Slider.increment() and decrement() are what the arrow keys call
         HeadlessToolkit.call(() -> {
             volume.increment();
             balance.decrement();
@@ -177,9 +176,9 @@ class MainViewControllerTest {
     }
 
     @Test
-    void slidersNameTheirValues() {
-        final Slider volume = get("volumeSlider");
-        final Slider balance = get("balanceSlider");
+    void knobsNameTheirValues() {
+        final Knob volume = get("volumeKnob");
+        final Knob balance = get("balanceKnob");
 
         assertEquals(NumberFormat.getPercentInstance().format(0.25), volume.getLabelFormatter().toString(0.25));
         assertEquals(Messages.getString("settings.balance.left"), balance.getLabelFormatter().toString(-1.0));
@@ -189,17 +188,17 @@ class MainViewControllerTest {
 
     @Test
     void labelsLeadToTheirControls() {
-        for (final var name : List.of("soundSource", "instrument", "concertPitch")) {
-            assertEquals(this.<Node>get(name + "ChoiceBox"), this.<Label>get(name + "Label").getLabelFor());
+        for (final var name : List.of("soundSource", "instrument")) {
+            assertEquals(this.<Node>get(name + "Display"), this.<Label>get(name + "Label").getLabelFor());
         }
-        for (final var name : List.of("volume", "balance")) {
-            assertEquals(this.<Node>get(name + "Slider"), this.<Label>get(name + "Label").getLabelFor());
+        for (final var name : List.of("volume", "balance", "concertPitch")) {
+            assertEquals(this.<Node>get(name + "Knob"), this.<Label>get(name + "Label").getLabelFor());
         }
     }
 
     @Test
     void balanceSnapsToTheCenter() throws Exception {
-        final Slider balance = get("balanceSlider");
+        final Knob balance = get("balanceKnob");
 
         HeadlessToolkit.call(() -> {
             balance.setValue(0.06);
@@ -214,14 +213,13 @@ class MainViewControllerTest {
 
     @Test
     void partialsAndWaveformAreRedrawn() throws Exception {
-        assertRedrawn(0, get("spectrumView"), 60);
-        assertRedrawn(1, get("scopeView"), 69);
+        assertRedrawn(get("spectrumView"), 60);
+        assertRedrawn(get("scopeView"), 69);
     }
 
     @Test
     void instrumentViewFollowsTheInstrument() throws Exception {
         final InstrumentView view = get("instrumentView");
-        selectTab(2);
         final var sine = snapshot(view);
 
         setInstrument(AdditiveInstrument.PIANO);
@@ -232,16 +230,87 @@ class MainViewControllerTest {
         assertTrue(isSame(sine, snapshot(view)));
     }
 
+    @Test
+    void soundSourceIsSwitchedOnlyOnceItsDisplayRests() throws Exception {
+        final SelectionDisplay<SoundSource> sources = get("soundSourceDisplay");
+
+        // Passing the device and returning to the synthesizer never selects the device
+        final var selected = new ArrayList<SoundSource>();
+        HeadlessToolkit.call(() -> {
+            this.viewModel.soundSourceProperty().addListener((_, _, newValue) -> selected.add(newValue));
+            sources.increment();
+            assertEquals(new SoundSource.Midi(this.midiOutput), sources.getValue());
+            sources.increment();
+            return null;
+        });
+        Thread.sleep(1000);
+        assertEquals(List.of(), HeadlessToolkit.call(() -> List.copyOf(selected)));
+
+        // A change of the setting itself shows at once
+        HeadlessToolkit.call(() -> {
+            this.viewModel.setSoundSource(new SoundSource.Midi(this.midiOutput));
+            assertEquals(new SoundSource.Midi(this.midiOutput), sources.getValue());
+            return null;
+        });
+    }
+
+    @Test
+    void closingStoresTheDisplayedSoundSourceWithoutSelectingIt() throws Exception {
+        final SelectionDisplay<SoundSource> sources = get("soundSourceDisplay");
+        final var midi = new SoundSource.Midi(this.midiOutput);
+
+        HeadlessToolkit.call(() -> {
+            sources.increment();
+            this.loader.<MainViewController>getController().close();
+            return null;
+        });
+
+        assertEquals(SoundSource.ADDITIVE, this.viewModel.getSoundSource());
+        final var next = new MainViewModel(new Synthesizer(), List.of(this.midiOutput));
+        assertEquals(midi, next.getSoundSource());
+    }
+
+    @Test
+    void concertPitchKnobHasOnePositionPerPitch() throws Exception {
+        final Knob knob = get("concertPitchKnob");
+        assertEquals("440", knob.getLabelFormatter().toString(knob.getValue()));
+
+        HeadlessToolkit.call(() -> {
+            knob.increment();
+            return null;
+        });
+        assertEquals(ConcertPitch.ORCHESTRA, this.viewModel.getConcertPitch());
+        assertEquals(Messages.getString(ConcertPitch.ORCHESTRA.getKey()), knob.getAccessibleHelp());
+
+        HeadlessToolkit.call(() -> {
+            this.viewModel.setConcertPitch(ConcertPitch.BAROQUE);
+            return null;
+        });
+        assertEquals(0, knob.getValue());
+    }
+
+    /// Waits for the sound source to follow its display.
+    private void waitForSoundSource(final SoundSource source) throws Exception {
+        final var deadline = System.currentTimeMillis() + REDRAW_TIME;
+        while (!source.equals(HeadlessToolkit.call(this.viewModel::getSoundSource))) {
+            assertTrue(System.currentTimeMillis() < deadline, "the sound source is not switched");
+            Thread.sleep(10);
+        }
+    }
+
+    private static <T> List<T> items(final SelectionDisplay<T> display) {
+        return ((ListSpinnerValueFactory<T>) display.getValueFactory()).getItems();
+    }
+
     /// Plays a note and waits for a view to show it without being asked to.
-    private void assertRedrawn(final int tab, final Node view, final int note) throws Exception {
-        selectTab(tab);
+    private void assertRedrawn(final Node view, final int note) throws Exception {
         final var before = snapshot(view);
         this.viewModel.noteOn(note);
         SynthesizerRendering.render(this.synthesizer, 0.1);
 
         final var deadline = System.currentTimeMillis() + REDRAW_TIME;
         while (isSame(before, snapshot(view))) {
-            assertTrue(System.currentTimeMillis() < deadline, "tab " + tab + " is not redrawn");
+            assertTrue(System.currentTimeMillis() < deadline, view + " is not redrawn");
             Thread.sleep(10);
         }
     }
@@ -249,16 +318,6 @@ class MainViewControllerTest {
     private void setInstrument(final Instrument instrument) throws Exception {
         HeadlessToolkit.call(() -> {
             this.viewModel.setInstrument(instrument);
-            return null;
-        });
-    }
-
-    private void selectTab(final int index) throws Exception {
-        final TabPane tabs = get("viewTabPane");
-        HeadlessToolkit.call(() -> {
-            tabs.getSelectionModel().select(index);
-            tabs.applyCss();
-            tabs.layout();
             return null;
         });
     }

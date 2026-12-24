@@ -1,29 +1,176 @@
-.settings-pane {
-    -fx-padding: 12px;
-    -fx-hgap: 24px;
-    -fx-vgap: 12px;
+/* The front panel of the synthesizer */
+.front-panel {
+    -fx-background-color: linear-gradient(to bottom, #3a3c3f 0%, #292b2d 100%);
+    -panel-text: #dcd8cc;
+    -panel-accent: #7fb2ea;
 }
 
-.setting {
+.front-panel .label {
+    -fx-text-fill: -panel-text;
+}
+
+.screens {
+    -fx-padding: 14px 16px 0 16px;
+    -fx-spacing: 14px;
+}
+
+/* All screens get the same width, whatever they show */
+.screen {
+    -fx-pref-width: 100px;
+    -fx-alignment: center;
     -fx-spacing: 4px;
 }
 
-.setting > .slider {
-    -fx-pref-width: 160px;
-}
-
-/* The canvas is cleared rather than filled, so the background comes from here */
-.canvas-view {
-    -fx-background-color: #fbfbfb;
-}
-
-/* Takes the place of the views while a MIDI device plays */
-.midi-hint {
-    -fx-background-color: #fbfbfb;
-    -fx-alignment: center;
-    -fx-text-alignment: center;
-    -fx-text-fill: #707070;
+.bezel {
+    -fx-background-color: #55585c, #17181a, radial-gradient(center 50% 50%, radius 75%, #0d2a1c, #05120c);
+    -fx-background-insets: 0, 1px, 8px;
+    -fx-background-radius: 10px, 9px, 5px;
     -fx-padding: 12px;
+    -fx-min-height: 120px;
+}
+
+/* The canvas is cleared rather than filled, so the bezel shows through as the background */
+.canvas-view {
+    -fx-background-color: transparent;
+}
+
+/* Takes the place of the waveform while a MIDI device plays */
+.front-panel .midi-hint {
+    -fx-text-alignment: center;
+    -fx-text-fill: #b2beb7;
+}
+
+.controls {
+    -fx-padding: 6px 16px 10px 16px;
+    -fx-spacing: 10px;
+    -fx-alignment: center;
+}
+
+.selections {
+    -fx-spacing: 8px;
+    -fx-min-width: 320px;
+    -fx-max-width: 460px;
+}
+
+.setting {
+    -fx-spacing: 3px;
+}
+
+.knob-setting {
+    -fx-alignment: top-center;
+    -fx-min-width: 144px;
+}
+
+/* A display between two buttons, large enough for a finger */
+.selection-display {
+    -fx-background-color: transparent;
+    -fx-max-width: 460px;
+    -fx-min-height: 46px;
+    -fx-pref-height: 46px;
+}
+
+.selection-display > .text-field {
+    -fx-background-color: #5b5e55, #0f130d, #a9c25a;
+    -fx-background-insets: 0, 1px, 4px;
+    -fx-background-radius: 5px, 4px, 2px;
+    -fx-text-fill: #1d2608;
+    -fx-font-family: "monospace";
+    -fx-font-size: 14px;
+    -fx-alignment: center;
+    -fx-highlight-fill: transparent;
+    -fx-highlight-text-fill: #1d2608;
+    -fx-cursor: default;
+}
+
+.selection-display:focused > .text-field {
+    -fx-background-color: -panel-accent, #0f130d, #a9c25a;
+    -fx-background-insets: 0, 2px, 4px;
+}
+
+.selection-display > .increment-arrow-button,
+.selection-display > .decrement-arrow-button {
+    -fx-background-color: #111111, linear-gradient(to bottom, #5a5e63, #43464a);
+    -fx-background-insets: 0, 1px;
+    -fx-background-radius: 5px, 4px;
+    -fx-padding: 0 19px 0 19px;
+}
+
+.selection-display > .increment-arrow-button:hover,
+.selection-display > .decrement-arrow-button:hover {
+    -fx-background-color: #111111, linear-gradient(to bottom, #6a6e74, #505459);
+}
+
+.selection-display > .increment-arrow-button:held,
+.selection-display > .decrement-arrow-button:held {
+    -fx-background-color: #111111, #35383b;
+}
+
+.selection-display > .increment-arrow-button > .increment-arrow,
+.selection-display > .decrement-arrow-button > .decrement-arrow {
+    -fx-background-color: -panel-text;
+    -fx-background-insets: 0;
+    -fx-padding: 7px 5px 7px 5px;
+}
+
+.knob > .dial {
+    -fx-background-color: #0c0c0c, radial-gradient(center 40% 30%, radius 70%, #606060, #181818);
+    -fx-background-insets: 0, 1px;
+    -fx-background-radius: 50%;
+}
+
+.knob:focused > .dial {
+    -fx-background-color: -panel-accent, radial-gradient(center 40% 30%, radius 70%, #606060, #181818);
+    -fx-background-insets: 0, 2px;
+}
+
+.knob > .pointer {
+    -fx-background-color: white;
+    -fx-background-radius: 2px;
+}
+
+.knob > .tick {
+    -fx-stroke: -panel-text;
+    -fx-stroke-width: 1.5px;
+}
+
+.knob > .tick-label {
+    -fx-fill: -panel-text;
+    -fx-font-size: 11px;
+}
+
+/* A check box that looks like a sliding switch; the padding makes it large enough for a finger */
+.toggle-switch {
+    -fx-text-fill: -panel-text;
+    -fx-padding: 12px 0 12px 0;
+    -fx-label-padding: 0 0 0 8px;
+}
+
+.toggle-switch > .box {
+    -fx-background-color: #6a6d72, #111111;
+    -fx-background-insets: 0, 1px;
+    -fx-background-radius: 12px;
+    -fx-padding: 4px 24px 4px 4px;
+}
+
+.toggle-switch:focused > .box {
+    -fx-background-color: -panel-accent, #111111;
+    -fx-background-insets: 0, 2px;
+}
+
+.toggle-switch > .box > .mark {
+    -fx-shape: null;
+    -fx-background-color: #8c8c8c;
+    -fx-background-insets: 0;
+    -fx-background-radius: 8px;
+    -fx-padding: 8px;
+}
+
+.toggle-switch:selected > .box {
+    -fx-padding: 4px 4px 4px 24px;
+}
+
+.toggle-switch:selected > .box > .mark {
+    -fx-background-color: #4de886;
 }
 
 .keyboard {
@@ -50,6 +197,8 @@
 }
 
 .key.black {
+    -fx-padding: 0 0 4px 0;
+    -fx-text-alignment: center;
     -fx-background-color: linear-gradient(to bottom, #383838 0%, #101010 100%);
     -fx-border-color: #000000;
     -fx-text-fill: #a8a8a8;

@@ -160,7 +160,17 @@ public final class MainViewModel {
 
     /// Stores the settings, stops all sound and releases the audio output and the MIDI device.
     public void close() {
-        storeSettings();
+        close(getSoundSource());
+    }
+
+    /// Stores the settings with another sound source for the next start, stops all sound and releases the audio
+    /// output and the MIDI device.
+    ///
+    /// The other sound source is not selected, so a MIDI device is not opened just to be closed again.
+    ///
+    /// @param nextSoundSource the sound source to start with the next time
+    public void close(final SoundSource nextSoundSource) {
+        storeSettings(nextSoundSource);
         this.midiOutputs.forEach(MidiOutput::close);
         this.synthesizer.close();
         this.started = false;
@@ -247,8 +257,10 @@ public final class MainViewModel {
     }
 
     /// Writes the settings to the preferences.
-    private void storeSettings() {
-        this.preferences.put(SOUND_SOURCE, getSoundSource().getKey());
+    ///
+    /// @param nextSoundSource the sound source to store
+    private void storeSettings(final SoundSource nextSoundSource) {
+        this.preferences.put(SOUND_SOURCE, nextSoundSource.getKey());
         this.preferences.put(INSTRUMENT, getInstrument().getKey());
         this.preferences.put(MIDI_PROGRAM, String.valueOf(getMidiProgram().number()));
         this.preferences.putDouble(VOLUME, getVolume());

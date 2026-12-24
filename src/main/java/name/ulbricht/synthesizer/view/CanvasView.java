@@ -24,10 +24,16 @@ public abstract class CanvasView extends Region {
     protected static final double FLOOR_DECIBELS = -60;
 
     /// Color of the axes and the grid.
-    protected static final Color GRID_COLOR = Color.gray(0, 0.25);
+    protected static final Color GRID_COLOR = Color.gray(1, 0.16);
 
     /// Color of the labels.
-    protected static final Color LABEL_COLOR = Color.gray(0, 0.55);
+    protected static final Color LABEL_COLOR = Color.rgb(0xB2, 0xBE, 0xB7);
+
+    /// Color of the first of two curves or panels, the green of a phosphor screen.
+    protected static final Color PRIMARY_COLOR = Color.rgb(0x4D, 0xE8, 0x86);
+
+    /// Color of the second of two curves or panels.
+    protected static final Color SECONDARY_COLOR = Color.rgb(0xFF, 0xB4, 0x4A);
 
     private final Canvas canvas = new Canvas();
 

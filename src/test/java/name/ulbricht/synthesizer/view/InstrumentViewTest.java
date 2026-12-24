@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import javafx.scene.SnapshotParameters;
 import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
 
@@ -25,11 +26,11 @@ class InstrumentViewTest {
         var bars = 0;
         var inBar = false;
         for (var x = 0; x < WIDTH; x++) {
-            final var blue = isBlue(organ.getPixelReader().getColor(x, HEIGHT / 2 - 14));
-            if (blue && !inBar) {
+            final var bar = isBar(organ.getPixelReader().getColor(x, HEIGHT / 2 - 14));
+            if (bar && !inBar) {
                 bars++;
             }
-            inBar = blue;
+            inBar = bar;
         }
         assertEquals(AdditiveInstrument.ORGAN.getPartials().size(), bars);
     }
@@ -48,7 +49,7 @@ class InstrumentViewTest {
         var lines = 0;
         for (var y = HEIGHT / 2 - 20; y < HEIGHT; y++) {
             final var color = reader.getColor(WIDTH / 2, y);
-            if (color.getBrightness() < 0.9 && color.getSaturation() < 0.1) {
+            if (color.getBrightness() > 0.1 && color.getSaturation() < 0.1) {
                 lines++;
             }
         }
@@ -61,7 +62,10 @@ class InstrumentViewTest {
             view.setInstrument(instrument);
             view.resize(WIDTH, HEIGHT);
             view.layout();
-            return view.snapshot(null, null);
+            // The colors are made for a dark screen
+            final var parameters = new SnapshotParameters();
+            parameters.setFill(Color.BLACK);
+            return view.snapshot(parameters, null);
         });
     }
 
@@ -75,7 +79,7 @@ class InstrumentViewTest {
         return false;
     }
 
-    private static boolean isBlue(final Color color) {
-        return color.getBlue() > color.getRed() + 0.2;
+    private static boolean isBar(final Color color) {
+        return color.getGreen() > color.getRed() + 0.2;
     }
 }
