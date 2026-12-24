@@ -135,38 +135,55 @@
     -fx-font-size: 11px;
 }
 
-/* A check box that looks like a sliding switch; the padding makes it large enough for a finger */
-.toggle-switch {
-    -fx-padding: 12px;
-    -fx-label-padding: 0;
+/* Two switches above each other, the lower one with its name in the row of the other names */
+.switches {
+    -fx-alignment: bottom-center;
 }
 
-.toggle-switch > .box {
-    -fx-background-color: #6a6d72, #111111;
-    -fx-background-insets: 0, 1px;
-    -fx-background-radius: 12px;
-    -fx-padding: 4px 24px 4px 4px;
+/* Closer to the switch above, which it belongs to, than to the one below */
+.switches > .label {
+    -fx-padding: 0 0 5px 0;
 }
 
-.toggle-switch:focused > .box {
-    -fx-background-color: -panel-accent, #111111;
-    -fx-background-insets: 0, 2px;
+/* The cap of a push button with a light in it. The transparent rest belongs to the button as well, which makes it
+   large enough for a finger. */
+.push-switch {
+    -switch-rim: #0c0c0c;
+    -fx-background-color: transparent, -switch-rim, #85888d, linear-gradient(to bottom, #5a5d61, #34363a);
+    -fx-background-insets: 0, 4px 8px 4px 8px, 6px 10px 6px 10px, 7px 10px 6px 10px;
+    -fx-background-radius: 0, 5px, 3px, 3px;
+    -fx-padding: 0;
+    -fx-min-width: 68px;
+    -fx-pref-width: 68px;
+    -fx-max-width: 68px;
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+    -fx-max-height: 36px;
+    -fx-alignment: center;
+    -fx-content-display: graphic-only;
 }
 
-.toggle-switch > .box > .mark {
-    -fx-shape: null;
-    -fx-background-color: #8c8c8c;
-    -fx-background-insets: 0;
-    -fx-background-radius: 8px;
-    -fx-padding: 8px;
+.push-switch:focused {
+    -switch-rim: -panel-accent;
 }
 
-.toggle-switch:selected > .box {
-    -fx-padding: 4px 4px 4px 24px;
+/* Pressed in, the cap catches no light at its upper edge */
+.push-switch:selected, .push-switch:armed {
+    -fx-background-color: transparent, -switch-rim, #1d1f21, linear-gradient(to bottom, #2b2d30, #3f4246);
 }
 
-.toggle-switch:selected > .box > .mark {
-    -fx-background-color: #4de886;
+.push-switch > .light {
+    -fx-background-color: transparent, #0c0c0c, #24382b;
+    -fx-background-insets: -3px, 0, 1.5px;
+    -fx-background-radius: 50%;
+    -fx-min-width: 10px;
+    -fx-min-height: 10px;
+    -fx-max-width: 10px;
+    -fx-max-height: 10px;
+}
+
+.push-switch:selected > .light {
+    -fx-background-color: rgba(77, 232, 134, 0.25), #0c0c0c, #4de886;
 }
 
 .keyboard {

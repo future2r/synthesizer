@@ -13,8 +13,11 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 import name.ulbricht.synthesizer.Messages;
@@ -30,6 +33,9 @@ public final class MainViewController {
 
     /// Time the wheel of the sound source has to rest before the source is switched.
     private static final Duration SOUND_SOURCE_DELAY = Duration.millis(600);
+
+    /// Key that switches the full screen.
+    private static final KeyCodeCombination FULL_SCREEN_KEY = new KeyCodeCombination(KeyCode.F11);
 
     @FXML
     private MainViewModel viewModel;
@@ -65,7 +71,12 @@ public final class MainViewController {
     @FXML
     private Label showKeyLabelsLabel;
     @FXML
-    private CheckBox showKeyLabelsCheckBox;
+    private PushSwitch showKeyLabelsSwitch;
+
+    @FXML
+    private Label fullScreenLabel;
+    @FXML
+    private PushSwitch fullScreenSwitch;
 
     @FXML
     private SpectrumView spectrumView;
@@ -92,6 +103,9 @@ public final class MainViewController {
     /// Turning the wheel through the sources passes devices nobody wants to play. Opening each of them would take its
     /// time, and one that cannot be opened would block the way to the ones behind it.
     private final PauseTransition soundSourceDelay = new PauseTransition(SOUND_SOURCE_DELAY);
+
+    /// Whether the key of the full screen is held.
+    private boolean fullScreenKeyDown;
 
     /// Redraws the views once per pulse of the scene.
     ///
@@ -123,7 +137,8 @@ public final class MainViewController {
         this.volumeLabel.setLabelFor(this.volumeKnob);
         this.balanceLabel.setLabelFor(this.balanceKnob);
         this.concertPitchLabel.setLabelFor(this.concertPitchKnob);
-        this.showKeyLabelsLabel.setLabelFor(this.showKeyLabelsCheckBox);
+        this.showKeyLabelsLabel.setLabelFor(this.showKeyLabelsSwitch);
+        this.fullScreenLabel.setLabelFor(this.fullScreenSwitch);
 
         connectSoundSource();
         connectInstrument();
@@ -156,7 +171,7 @@ public final class MainViewController {
             }
         });
 
-        this.showKeyLabelsCheckBox.selectedProperty().bindBidirectional(this.viewModel.showKeyLabelsProperty());
+        this.showKeyLabelsSwitch.selectedProperty().bindBidirectional(this.viewModel.showKeyLabelsProperty());
 
         this.keyboardView.setOnNoteOn(this.viewModel::noteOn);
         this.keyboardView.setOnNoteOff(this.viewModel::noteOff);
@@ -248,6 +263,40 @@ public final class MainViewController {
                 pitch.getFrequency(), Messages.getString(pitch.getKey()))));
     }
 
+    /// Connects the switch of the full screen with the window, which F11 switches as well.
+    ///
+    /// The window decides about the state, because the Escape key and the system can end the full screen, too.
+    ///
+    /// @param stage the window, which must have its scene
+    public void connectStage(final Stage stage) {
+        final var selected = this.fullScreenSwitch.selectedProperty();
+        selected.set(stage.isFullScreen());
+        selected.addListener((_, _, newValue) -> stage.setFullScreen(newValue));
+        stage.fullScreenProperty().addListener((_, _, newValue) -> selected.set(newValue));
+
+        // The switch stays in sight and lit, so nobody has to be told how to get out
+        stage.setFullScreenExitHint("");
+
+        // Not an accelerator, because that would switch again with every repetition of a key that is held
+        final var scene = stage.getScene();
+        scene.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
+            if (FULL_SCREEN_KEY.match(event)) {
+                if (!this.fullScreenKeyDown) {
+                    this.fullScreenKeyDown = true;
+                    this.fullScreenSwitch.fire();
+                }
+                event.consume();
+            }
+        });
+        scene.addEventHandler(KeyEvent.KEY_RELEASED, event -> {
+            if (event.getCode() == FULL_SCREEN_KEY.getCode()) {
+                this.fullScreenKeyDown = false;
+            }
+        });
+        // Another window that takes over also takes the release of the key
+        WindowFocus.onLost(this.fullScreenSwitch, () -> this.fullScreenKeyDown = false);
+    }
+
     /// Opens the audio output and starts rendering.
     ///
     /// @throws IllegalStateException if the audio output is not available
@@ -293,6 +342,12 @@ public final class MainViewController {
                 Messages.getString("error.midi.text").formatted(deviceName));
         alert.setTitle(Messages.getString("application.title"));
         alert.setHeaderText(Messages.getString("error.midi.header"));
+        // Without an owner it could end up behind the window in full screen and block it unseen. At the start of the
+        // application there is no window yet.
+        final var scene = this.keyboardView.getScene();
+        if (scene != null) {
+            alert.initOwner(scene.getWindow());
+        }
         alert.show();
     }
 

@@ -11,7 +11,7 @@ note itself and continuously feeds small blocks of samples to the audio system.
 
 **Current state:** all 88 keys can be played, up to 16 notes sound at the same time. Fourteen
 instruments are available, from an organ over a piano to a church bell. Instrument, volume, balance,
-concert pitch and the key labels can be set. Three views show the partials that sound, the waveform
+concert pitch and the key names can be set. Three views show the partials that sound, the waveform
 that leaves the synthesizer, and what the selected instrument is made of. Instead of its own sound, the
 keyboard can play a MIDI device, such as the synthesizer of the operating system or the one built into
 Java, with the 128 sounds of General MIDI.
@@ -66,14 +66,15 @@ The picture at the top of this file is rendered without a window and without pla
 | Balance | Knob from fully left to fully right, snaps to the center |
 | Concert pitch | Rotary switch for the frequency of A4 from 415 Hz to 443 Hz |
 | Drag a knob up or to the right | Turns it clockwise, down or to the left turns it back; the mouse wheel and the arrow keys turn it in steps |
-| Show key labels | Writes the name of the note on every key |
+| Key names | Push button, writes the name of the note on every key; its light shows whether it is on |
+| Full screen | Push button, fills the screen with the instrument; F11 does the same, and Escape ends it as well |
 
 Instrument and concert pitch apply to the notes played from then on. Notes that are already sounding
 keep the sound and the frequency they started with, just as a string that is already vibrating does
 not change when the instrument is retuned.
 
 The settings are stored in the user preferences (`java.util.prefs`, node `name/ulbricht/synthesizer`) when
-the application is closed, and restored at the next start.
+the application is closed, and restored at the next start. The full screen is not one of them: the application always starts in a window.
 
 Knobs and buttons can be used with one finger while others hold keys.
 
@@ -431,8 +432,9 @@ The project is organized as a single-module Maven project:
     * `Knob` - A slider in the shape of a knob, turned with mouse, wheel, touch or keys; `KnobSkin` draws it
     * `EndlessWheel` - A wheel without an end that reports its steps, turned with mouse, touch, mouse wheel or keys
     * `TextDisplay` - The display showing the sound source and the instrument
+    * `PushSwitch` - A push button that switches something on and off, with a light showing the state
     * `ScrollNotches` - Counts the notches of the mouse wheel for `Knob` and `EndlessWheel`
-    * `WindowFocus` - Tells `Knob` and `EndlessWheel` to let go when the window loses the focus
+    * `WindowFocus` - Tells `Knob`, `EndlessWheel` and `PushSwitch` to let go when the window loses the focus
     * `CanvasView` - Base of the views drawing on a canvas, with the grid, the glow and the scale of decibels
     * `SpectrumView` - Every sounding partial as a line at its own frequency
     * `ScopeView` - The waveform of both channels, triggered so it stands still

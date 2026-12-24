@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import java.net.URL?>
-<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.ColumnConstraints?>
@@ -18,6 +17,7 @@
 <?import name.ulbricht.synthesizer.view.MidiChannelView?>
 <?import name.ulbricht.synthesizer.view.NotationView?>
 <?import name.ulbricht.synthesizer.view.NoteHistoryView?>
+<?import name.ulbricht.synthesizer.view.PushSwitch?>
 <?import name.ulbricht.synthesizer.view.ScopeView?>
 <?import name.ulbricht.synthesizer.view.SpectrumView?>
 <?import name.ulbricht.synthesizer.view.TextDisplay?>
@@ -85,6 +85,8 @@
                     <ColumnConstraints halignment="CENTER" />
                     <ColumnConstraints maxWidth="420" hgrow="ALWAYS" />
                     <ColumnConstraints halignment="CENTER" />
+                    <!-- Takes what the display leaves: the selection stays at the left, the knobs at the right -->
+                    <ColumnConstraints maxWidth="Infinity" hgrow="SOMETIMES" />
                     <ColumnConstraints halignment="CENTER" />
                     <ColumnConstraints halignment="CENTER" />
                     <ColumnConstraints halignment="CENTER" />
@@ -114,26 +116,29 @@
                     minWidth="-Infinity" GridPane.columnIndex="2" GridPane.rowIndex="1" />
 
                 <Knob fx:id="volumeKnob" min="0" max="1" blockIncrement="0.05" majorTickUnit="0.25"
-                    GridPane.columnIndex="3" />
+                    GridPane.columnIndex="4" />
                 <Label fx:id="volumeLabel" text="%settings.volume" mnemonicParsing="true"
-                    minWidth="-Infinity" GridPane.columnIndex="3" GridPane.rowIndex="1" />
+                    minWidth="-Infinity" GridPane.columnIndex="4" GridPane.rowIndex="1" />
 
                 <Knob fx:id="balanceKnob" min="-1" max="1" blockIncrement="0.1" majorTickUnit="1"
-                    GridPane.columnIndex="4" />
+                    GridPane.columnIndex="5" />
                 <Label fx:id="balanceLabel" text="%settings.balance" mnemonicParsing="true"
-                    minWidth="-Infinity" GridPane.columnIndex="4" GridPane.rowIndex="1" />
+                    minWidth="-Infinity" GridPane.columnIndex="5" GridPane.rowIndex="1" />
 
                 <!-- The controller sets the upper end, one position per concert pitch -->
                 <Knob fx:id="concertPitchKnob" min="0" blockIncrement="1" majorTickUnit="1" minorTickCount="0"
-                    snapToTicks="true" GridPane.columnIndex="5" />
+                    snapToTicks="true" GridPane.columnIndex="6" />
                 <Label fx:id="concertPitchLabel" text="%settings.concertPitch" mnemonicParsing="true"
-                    minWidth="-Infinity" GridPane.columnIndex="5" GridPane.rowIndex="1" />
-
-                <StackPane styleClass="control" GridPane.columnIndex="6">
-                    <CheckBox fx:id="showKeyLabelsCheckBox" styleClass="toggle-switch" />
-                </StackPane>
-                <Label fx:id="showKeyLabelsLabel" text="%settings.showKeyLabels" mnemonicParsing="true"
                     minWidth="-Infinity" GridPane.columnIndex="6" GridPane.rowIndex="1" />
+
+                <VBox styleClass="control, switches" GridPane.columnIndex="7">
+                    <PushSwitch fx:id="showKeyLabelsSwitch" />
+                    <Label fx:id="showKeyLabelsLabel" text="%settings.showKeyLabels" mnemonicParsing="true"
+                        minWidth="-Infinity" />
+                    <PushSwitch fx:id="fullScreenSwitch" />
+                </VBox>
+                <Label fx:id="fullScreenLabel" text="%settings.fullScreen" mnemonicParsing="true"
+                    minWidth="-Infinity" GridPane.columnIndex="7" GridPane.rowIndex="1" />
             </GridPane>
 
             <!-- Narrower keys could not carry their names. The controls may need more room, depending on the

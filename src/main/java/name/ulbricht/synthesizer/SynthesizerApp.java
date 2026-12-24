@@ -44,6 +44,7 @@ public final class SynthesizerApp extends Application {
         primaryStage.setScene(scene);
         primaryStage.setTitle(Messages.getString("application.title"));
         AppIcons.apply(primaryStage);
+        this.controller.connectStage(primaryStage);
         primaryStage.show();
 
         // Keep the window from being made so narrow that the keys can no longer be hit. The size is

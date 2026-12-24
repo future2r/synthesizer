@@ -12,12 +12,12 @@ import java.util.Locale;
 import javafx.event.Event;
 import javafx.event.EventType;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Bounds;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
 import javafx.scene.input.KeyCode;
@@ -27,6 +27,8 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
+import javafx.stage.Stage;
+import javafx.stage.Window;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,10 +98,10 @@ class MainViewControllerTest {
     }
 
     @Test
-    void choicesAndCheckBoxSetTheViewModel() throws Exception {
+    void choicesAndSwitchSetTheViewModel() throws Exception {
         final EndlessWheel instruments = get("instrumentWheel");
         final Knob concertPitch = get("concertPitchKnob");
-        final CheckBox showKeyLabels = get("showKeyLabelsCheckBox");
+        final PushSwitch showKeyLabels = get("showKeyLabelsSwitch");
         final KeyboardView keyboard = get("keyboardView");
         assertTrue(keyboard.isShowLabels());
 
@@ -237,6 +239,30 @@ class MainViewControllerTest {
     }
 
     @Test
+    void wideWindowKeepsTheSelectionLeftAndTheKnobsRight() throws Exception {
+        final Region root = this.loader.getRoot();
+        HeadlessToolkit.call(() -> {
+            root.resize(1920, 1000);
+            root.layout();
+            return null;
+        });
+
+        final var wheel = sceneBounds("soundSourceWheel");
+        final var instrument = sceneBounds("instrumentWheel");
+        final var volume = sceneBounds("volumeKnob");
+        final var fullScreen = sceneBounds("fullScreenSwitch");
+        assertTrue(wheel.getMinX() < 60, "wheel: " + wheel);
+        assertTrue(instrument.getMaxX() < 960, "instrument: " + instrument);
+        assertTrue(volume.getMinX() > 960, "volume: " + volume);
+        assertTrue(fullScreen.getMaxX() > 1860, "switch: " + fullScreen);
+    }
+
+    private Bounds sceneBounds(final String name) {
+        final Node node = get(name);
+        return node.localToScene(node.getLayoutBounds());
+    }
+
+    @Test
     void knobsTurnInSmallSteps() throws Exception {
         final Knob volume = get("volumeKnob");
         final Knob balance = get("balanceKnob");
@@ -270,8 +296,69 @@ class MainViewControllerTest {
         for (final var name : List.of("volume", "balance", "concertPitch")) {
             assertEquals(this.<Node>get(name + "Knob"), this.<Label>get(name + "Label").getLabelFor());
         }
-        assertEquals(this.<Node>get("showKeyLabelsCheckBox"),
-                this.<Label>get("showKeyLabelsLabel").getLabelFor());
+        for (final var name : List.of("showKeyLabels", "fullScreen")) {
+            assertEquals(this.<Node>get(name + "Switch"), this.<Label>get(name + "Label").getLabelFor());
+        }
+    }
+
+    @Test
+    void warningAboutAMidiDeviceBelongsToTheWindow() throws Exception {
+        HeadlessToolkit.call(() -> {
+            final var busy = new MidiOutput(new RecordingMidiDevice("Busy", false));
+            final var view = MainViewLoading.load(new Synthesizer(), List.of(busy));
+            final var model = (MainViewModel) view.getNamespace().get("viewModel");
+            final var stage = new Stage();
+            stage.setScene(new Scene(view.getRoot()));
+            stage.show();
+            try {
+                model.startMidi();
+                model.setSoundSource(new SoundSource.Midi(busy));
+
+                final var warnings = Window.getWindows().stream().filter(Stage.class::isInstance)
+                        .map(Stage.class::cast).filter(window -> window.getOwner() == stage).toList();
+                assertEquals(1, warnings.size());
+                warnings.getFirst().close();
+            } finally {
+                view.<MainViewController>getController().close();
+                stage.close();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    void switchAndWindowAgreeOnTheFullScreen() throws Exception {
+        final PushSwitch fullScreen = get("fullScreenSwitch");
+        HeadlessToolkit.call(() -> {
+            final var stage = new Stage();
+            stage.setScene(fullScreen.getScene());
+            this.loader.<MainViewController>getController().connectStage(stage);
+            stage.show();
+            try {
+                assertFalse(fullScreen.isSelected());
+                fullScreen.fire();
+                assertTrue(stage.isFullScreen());
+
+                // The way the Escape key takes
+                stage.setFullScreen(false);
+                assertFalse(fullScreen.isSelected());
+
+                key(fullScreen, KeyCode.F11);
+                assertTrue(stage.isFullScreen());
+                // A key that is held repeats itself
+                key(fullScreen, KeyCode.F11);
+                assertTrue(stage.isFullScreen());
+
+                Event.fireEvent(fullScreen, new KeyEvent(KeyEvent.KEY_RELEASED, "", "", KeyCode.F11, false, false,
+                        false, false));
+                key(fullScreen, KeyCode.F11);
+                assertFalse(stage.isFullScreen());
+                assertFalse(fullScreen.isSelected());
+            } finally {
+                stage.close();
+            }
+            return null;
+        });
     }
 
     @Test

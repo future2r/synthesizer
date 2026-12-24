@@ -43,7 +43,7 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
   binding the controls to `MainViewModel`, which owns the `Synthesizer` and holds the settings as
   properties; canvas views for partials, waveform and instrument, and others in their place while a MIDI device plays, for
   which there is no audio to show;
-  the controls `Knob`, `EndlessWheel` and `TextDisplay`). Texts are in
+  the controls `Knob`, `EndlessWheel`, `PushSwitch` and `TextDisplay`). Texts are in
   `src/main/resources/name/ulbricht/synthesizer/i18n` (English and German); note names are part of
   the translation.
 - Instruments are constants of `AdditiveInstrument`: a list of `Partial`s (ratio to the fundamental,
@@ -51,8 +51,8 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
   both bundles and must stay within `Voice.MAX_PARTIALS`; `MessagesTest` and `AdditiveInstrumentTest` check that.
 - The render loop (`Synthesizer`, `Voice`, `NoteQueue`, `WaveformBuffer`, `SpectrumSnapshot`) must
   not allocate, lock or block; data crosses threads only through the lock-free buffers.
-- Keys, knobs and wheels must work by touch while other fingers hold keys. The system derives mouse events from the first
-  finger only, so `KeyboardView`, `Knob` and `EndlessWheel` handle touch events themselves and ignore
+- Keys, knobs, wheels and switches must work by touch while other fingers hold keys. The system derives mouse events from the first
+  finger only, so `KeyboardView`, `Knob`, `EndlessWheel` and `PushSwitch` handle touch events themselves and ignore
   derived mouse events.
 - The front panel looks like a device: texts printed on it never change. Only the screens, the text display and
   the names on the keys, which are lit by a switch, show something variable.
