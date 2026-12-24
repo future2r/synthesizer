@@ -1,42 +1,76 @@
 package name.ulbricht.synthesizer.view;
 
+import java.text.NumberFormat;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
+
 import name.ulbricht.synthesizer.Messages;
 import name.ulbricht.synthesizer.audio.Instrument;
 import name.ulbricht.synthesizer.audio.Partial;
 
-/// Draws what the selected instrument is made of.
+/// Draws what the selected instrument is made of: its partials in the upper half, and in the lower one the
+/// course a note takes from the key going down until it has died away.
 ///
-/// Needs no audio at all: everything shown follows from the partials of the instrument. This is the view
-/// to tune their values in, because it makes visible what the numbers mean.
+/// Needs no audio at all: everything shown follows from the partials and the envelope of the instrument.
+/// This is the view to tune their values in, because it makes visible what the numbers mean.
 public final class InstrumentView extends CanvasView {
 
-    /// Gap between the two panels.
-    private static final double GAP = 16;
+    /// Row of the grid the bars of the partials stand on. The row below it holds the numbers.
+    private static final int BAR_ROW = ROWS / 2 - 1;
 
-    /// Distance of a label from the edge of a panel.
-    private static final double LABEL_MARGIN = 4;
-
-    /// Height of the row above a panel that holds its caption.
-    private static final double CAPTION_HEIGHT = 20;
-
-    /// Width of the bar drawn for a partial.
+    /// Width of the bar drawn for a partial and of the shine around it.
     private static final double BAR_WIDTH = 5;
+    private static final double BAR_SHINE_WIDTH = 9;
 
-    /// Number of points a decay curve is drawn with.
-    private static final int CURVE_POINTS = 64;
+    /// Smallest number of multiples of the fundamental the scale of the partials covers.
+    private static final int MIN_MULTIPLES = 3;
 
-    /// Decay time in seconds a partial that does not fade is drawn with.
-    private static final double ENDLESS_DECAY_TIME = 1;
+    /// Distance of the baseline of a number from the lower edge of its row, relative to the height of the row.
+    private static final double NUMBER_BASELINE = 0.2;
+
+    /// Smallest gap between two numbers.
+    private static final double RATIO_GAP = 2;
+
+    /// Largest deviation from the multiples of the fundamental, relative to them, with which partials still
+    /// count as the ones of a string.
+    private static final double STRING_TOLERANCE = 0.05;
+
+    /// Height of full scale in the lower half, relative to its height.
+    private static final double FULL_SCALE = 0.88;
+
+    /// Time in seconds the key is held down if the instrument does not fade.
+    private static final double HOLD_TIME = 0.5;
+
+    /// Part of the longest decay time the key is held down otherwise. By then even the partial that
+    /// rings the longest has fallen by 20 decibels.
+    private static final double HOLD_PART = 1.0 / 3;
+
+    /// Number of points each part of the curve is drawn with.
+    private static final int CURVE_POINTS = 100;
+
+    private static final double CURVE_WIDTH = 1.6;
+    private static final double CURVE_SHINE_WIDTH = 6;
+    private static final double CURVE_FILL_OPACITY = 0.1;
+
+    /// Distance of the label of the release from its line and from the upper edge.
+    private static final double RELEASE_LABEL_MARGIN = 5;
+    private static final double RELEASE_LABEL_BASELINE = 13;
+
+    /// Part of the width from which on the label of the release stands at the left of its line.
+    private static final double RELEASE_LABEL_TURN = 0.72;
+
+    private static final double DASH_LENGTH = 3;
 
     private Instrument instrument;
 
     /// Creates a new instrument view.
     public InstrumentView() {
         // A public constructor without arguments is required, because the FXML loader creates the view
+        super(NARROW_MARGIN, false);
     }
 
     /// Sets the instrument to show.
@@ -44,134 +78,207 @@ public final class InstrumentView extends CanvasView {
     /// @param instrument the instrument
     public void setInstrument(final Instrument instrument) {
         this.instrument = instrument;
+        refreshScale();
         refresh();
     }
 
     @Override
-    protected void draw(final GraphicsContext graphics, final double width, final double height) {
+    protected void drawScale(final GraphicsContext graphics, final double width, final double height) {
         if (this.instrument == null) {
             return;
         }
 
+        final var rowHeight = height / ROWS;
         final var partials = this.instrument.getPartials();
-        // One pixel is left for the axis below the lower panel
-        final var panelHeight = (height - 1 - GAP) / 2 - CAPTION_HEIGHT;
 
-        drawAmplitudes(graphics, CAPTION_HEIGHT, width, panelHeight, partials);
-        drawDecays(graphics, height - 1 - panelHeight, width, panelHeight, partials);
+        graphics.setStroke(AXIS_COLOR);
+        strokeHorizontalLine(graphics, BAR_ROW * rowHeight, width);
+
+        graphics.setFill(LABEL_COLOR);
+        drawRatios(graphics, width, (BAR_ROW + 1 - NUMBER_BASELINE) * rowHeight, partials);
+
+        final var holdTime = getHoldTime(partials);
+        final var timePerColumn = getTimePerColumn(this.instrument);
+        final var x = holdTime / (COLUMNS * timePerColumn) * width;
+        final var turned = x > width * RELEASE_LABEL_TURN;
+        graphics.setTextAlign(turned ? TextAlignment.RIGHT : TextAlignment.LEFT);
+        graphics.fillText(Messages.getString("view.instrument.release"),
+                turned ? x - RELEASE_LABEL_MARGIN : x + RELEASE_LABEL_MARGIN, height / 2 + RELEASE_LABEL_BASELINE);
+        graphics.setStroke(LABEL_COLOR);
+        graphics.setLineDashes(DASH_LENGTH);
+        strokeVerticalLine(graphics, x, height / 2, height);
+        graphics.setLineDashes();
+
+        drawTimePerColumn(graphics, width, height, timePerColumn);
+    }
+
+    @Override
+    protected void drawTraces(final GraphicsContext graphics, final double width, final double height) {
+        if (this.instrument == null) {
+            return;
+        }
+
+        drawPartials(graphics, width, BAR_ROW * height / ROWS, this.instrument.getPartials());
+        drawCourse(graphics, width, height, this.instrument);
+    }
+
+    /// Draws the ratio of every partial below its bar, except where it would run into the one before.
+    ///
+    /// @param graphics the graphics to draw on
+    /// @param width    the width of the area
+    /// @param y        the position of the baseline
+    /// @param partials the partials of the instrument
+    private static void drawRatios(final GraphicsContext graphics, final double width, final double y,
+            final List<Partial> partials) {
+        final var labels = toRatioLabels(partials);
+        graphics.setTextAlign(TextAlignment.CENTER);
+
+        var end = Double.NEGATIVE_INFINITY;
+        for (var index = 0; index < labels.size(); index++) {
+            final var text = new Text(labels.get(index));
+            text.setFont(graphics.getFont());
+            final var halfWidth = text.getLayoutBounds().getWidth() / 2;
+            final var x = toX(partials.get(index).ratio(), partials, width);
+            if (x - halfWidth >= end + RATIO_GAP) {
+                graphics.fillText(labels.get(index), x, y);
+                end = x + halfWidth;
+            }
+        }
+    }
+
+    /// Returns the texts below the bars, which are the ratios to the fundamental with one decimal place at most.
+    ///
+    /// The partials of a stiff string lie slightly above the multiples of the fundamental. They get the number
+    /// of the multiple they stem from, because the deviation is too small to be read as a value of its own.
+    ///
+    /// @param partials the partials of the instrument
+    /// @return one text per partial
+    static List<String> toRatioLabels(final List<Partial> partials) {
+        final var string = IntStream.range(0, partials.size())
+                .allMatch(index -> Math.abs(partials.get(index).ratio() / (index + 1) - 1) < STRING_TOLERANCE);
+        final var format = NumberFormat.getNumberInstance();
+        format.setMaximumFractionDigits(1);
+        return IntStream.range(0, partials.size())
+                .mapToObj(index -> format.format(string ? index + 1 : partials.get(index).ratio()))
+                .toList();
     }
 
     /// Draws one bar per partial over its ratio to the fundamental.
     ///
-    /// The ratio scale is linear, so a harmonic series shows up as an even comb and the partials of a
-    /// bell as the irregular set they are.
+    /// The scale is linear, so the bars of a string stand at equal distances and the ones of a bell do not.
     ///
     /// @param graphics the graphics to draw on
-    /// @param top      the upper edge of the panel
-    /// @param width    the width of the panel
-    /// @param height   the height of the panel
+    /// @param width    the width of the area
+    /// @param height   the height of the area
     /// @param partials the partials of the instrument
-    private static void drawAmplitudes(final GraphicsContext graphics, final double top, final double width,
-            final double height, final List<Partial> partials) {
-        drawFrame(graphics, top, width, height, Messages.getString("view.instrument.amplitudes"));
+    private void drawPartials(final GraphicsContext graphics, final double width, final double height,
+            final List<Partial> partials) {
+        final var loudest = partials.stream().mapToDouble(Partial::amplitude).max().orElse(1);
 
-        var maxRatio = 1d;
         for (final var partial : partials) {
-            maxRatio = Math.max(maxRatio, partial.ratio());
+            final var x = toX(partial.ratio(), partials, width);
+            final var y = toLevelFraction(partial.amplitude() / loudest) * height;
+            if (y < height) {
+                graphics.setStroke(toShine(PRIMARY_COLOR));
+                graphics.setLineWidth(BAR_SHINE_WIDTH);
+                strokeVerticalLine(graphics, x, y, height);
+                graphics.setStroke(PRIMARY_COLOR);
+                graphics.setLineWidth(BAR_WIDTH);
+                strokeVerticalLine(graphics, x, y, height);
+            }
         }
+    }
 
-        graphics.setLineWidth(BAR_WIDTH);
-        graphics.setStroke(PRIMARY_COLOR);
+    /// Draws how loud a note is from the key going down until it has died away.
+    ///
+    /// The amplitudes of the partials are added up, so a piano falls steeply at first, while all of them
+    /// sound, and slowly later on, when only the low ones are left.
+    ///
+    /// @param graphics   the graphics to draw on
+    /// @param width      the width of the area
+    /// @param height     the height of the area, of which the curve takes the lower half
+    /// @param instrument the instrument
+    private void drawCourse(final GraphicsContext graphics, final double width, final double height,
+            final Instrument instrument) {
+        final var attackTime = instrument.getEnvelope().attackTime();
+        final var holdTime = getHoldTime(instrument.getPartials());
+        final var endTime = holdTime + instrument.getEnvelope().releaseTime();
+        final var pixelsPerSecond = width / (COLUMNS * getTimePerColumn(instrument));
+        final var fullScale = height / 2 * FULL_SCALE;
 
-        for (final var partial : partials) {
-            final var x = partial.ratio() / maxRatio * (width - BAR_WIDTH) + BAR_WIDTH / 2;
-            final var y = top + toLevelFraction(partial.amplitude()) * height;
-
-            if (y < top + height) {
-                strokeVerticalLine(graphics, x, y, top + height);
+        graphics.beginPath();
+        graphics.moveTo(0, height);
+        // Every part gets points of its own, so that the corners between them stay sharp
+        final var corners = new double[] { 0, attackTime, holdTime, endTime };
+        for (var part = 1; part < corners.length; part++) {
+            for (var point = 1; point <= CURVE_POINTS; point++) {
+                final var time = corners[part - 1] + (corners[part] - corners[part - 1]) * point / CURVE_POINTS;
+                graphics.lineTo(time * pixelsPerSecond, height - getLoudness(instrument, holdTime, time) * fullScale);
             }
         }
 
-        graphics.setLineWidth(1);
-    }
-
-    /// Draws one curve per partial showing how its amplitude falls over time.
-    ///
-    /// On a scale of decibels an exponential decay is a straight line, so a rule like `5 s / n^1.5` shows
-    /// up as a fan and a partial that does not fade as a horizontal line. That is the whole difference
-    /// between an organ and a piano, in one picture.
-    ///
-    /// @param graphics the graphics to draw on
-    /// @param top      the upper edge of the panel
-    /// @param width    the width of the panel
-    /// @param height   the height of the panel
-    /// @param partials the partials of the instrument
-    private static void drawDecays(final GraphicsContext graphics, final double top, final double width,
-            final double height, final List<Partial> partials) {
-        var seconds = 0d;
-        for (final var partial : partials) {
-            seconds = Math.max(seconds, partial.decayTime());
-        }
-
-        // An instrument whose partials all hold has no time scale of its own, so a second is shown
-        if (seconds <= 0) {
-            seconds = ENDLESS_DECAY_TIME;
-        }
-
-        drawFrame(graphics, top, width, height,
-                Messages.getString("view.instrument.decay").formatted(seconds));
-
-        graphics.setLineWidth(1);
+        graphics.setFill(SECONDARY_COLOR.deriveColor(0, 1, 1, CURVE_FILL_OPACITY));
+        graphics.fill();
+        graphics.setStroke(toShine(SECONDARY_COLOR));
+        graphics.setLineWidth(CURVE_SHINE_WIDTH);
+        graphics.stroke();
         graphics.setStroke(SECONDARY_COLOR);
-
-        for (final var partial : partials) {
-            graphics.beginPath();
-
-            for (var point = 0; point <= CURVE_POINTS; point++) {
-                final var time = seconds * point / CURVE_POINTS;
-                final var x = width * point / CURVE_POINTS;
-                final var y = top + toLevelFraction(levelAt(partial, time)) * height;
-
-                if (point == 0) {
-                    graphics.moveTo(x, y);
-                } else {
-                    graphics.lineTo(x, y);
-                }
-            }
-
-            graphics.stroke();
-        }
+        graphics.setLineWidth(CURVE_WIDTH);
+        graphics.stroke();
     }
 
-    /// Returns the amplitude a partial has left after a while.
+    /// Returns how loud a note is at a moment.
     ///
-    /// @param partial the partial
-    /// @param time    the time since the note started, in seconds
-    /// @return the amplitude from 0 to 1
-    private static double levelAt(final Partial partial, final double time) {
-        if (partial.decayTime() <= 0) {
-            return partial.amplitude();
-        }
+    /// @param instrument the instrument
+    /// @param holdTime   the time the key is held down, in seconds
+    /// @param time       the time since the key went down, in seconds
+    /// @return the sum of the amplitudes of the partials relative to the one they start with, from 0 to 1
+    static double getLoudness(final Instrument instrument, final double holdTime, final double time) {
+        final var envelope = instrument.getEnvelope();
+        final var level = Math.min(time / envelope.attackTime(), 1)
+                * Math.clamp(1 - (time - holdTime) / envelope.releaseTime(), 0, 1);
 
-        // A decay time is the time until the partial has fallen by 60 decibels, so by a factor of 1000
-        return partial.amplitude() * Math.pow(1000, -time / partial.decayTime());
+        var sum = 0d;
+        var initialSum = 0d;
+        for (final var partial : instrument.getPartials()) {
+            // A decay time is the time until the partial has fallen by 60 decibels, so by a factor of 1000
+            sum += partial.decayTime() > 0
+                    ? partial.amplitude() * Math.pow(1000, -time / partial.decayTime())
+                    : partial.amplitude();
+            initialSum += partial.amplitude();
+        }
+        return level * sum / initialSum;
     }
 
-    /// Draws the axis of a panel and the caption above it.
+    /// Returns how long the key is held down in the picture, long enough to see how the instrument fades.
     ///
-    /// @param graphics the graphics to draw on
-    /// @param top      the upper edge of the panel
-    /// @param width    the width of the panel
-    /// @param height   the height of the panel
-    /// @param caption  the caption of the panel
-    private static void drawFrame(final GraphicsContext graphics, final double top, final double width,
-            final double height, final String caption) {
-        graphics.setLineWidth(1);
-        graphics.setStroke(GRID_COLOR);
-        graphics.strokeLine(0, Math.floor(top + height) + 0.5, width, Math.floor(top + height) + 0.5);
+    /// @param partials the partials of the instrument
+    /// @return the time in seconds
+    static double getHoldTime(final List<Partial> partials) {
+        final var decayTime = partials.stream().mapToDouble(Partial::decayTime).max().orElse(0);
+        return decayTime > 0 ? decayTime * HOLD_PART : HOLD_TIME;
+    }
 
-        graphics.setFill(LABEL_COLOR);
-        graphics.setTextAlign(TextAlignment.LEFT);
-        graphics.fillText(caption, LABEL_MARGIN, top - LABEL_MARGIN);
+    private static double getTimePerColumn(final Instrument instrument) {
+        return toTimePerColumn(getHoldTime(instrument.getPartials()) + instrument.getEnvelope().releaseTime());
+    }
+
+    /// Returns the number of multiples of the fundamental the scale of the partials covers.
+    ///
+    /// @param partials the partials of the instrument
+    /// @return the number
+    private static int getMultiples(final List<Partial> partials) {
+        final var highest = partials.stream().mapToDouble(Partial::ratio).max().orElse(1);
+        return Math.max((int) Math.round(highest), MIN_MULTIPLES);
+    }
+
+    /// Converts a ratio to the fundamental into a position across the area.
+    ///
+    /// @param ratio    the ratio
+    /// @param partials the partials of the instrument
+    /// @param width    the width of the area
+    /// @return the position, half a multiple away from the right edge for the last number
+    static double toX(final double ratio, final List<Partial> partials, final double width) {
+        return ratio / (getMultiples(partials) + 0.5) * width;
     }
 }

@@ -25,6 +25,7 @@ import name.ulbricht.synthesizer.audio.ConcertPitch;
 import name.ulbricht.synthesizer.audio.Instrument;
 import name.ulbricht.synthesizer.audio.MidiOutput;
 import name.ulbricht.synthesizer.audio.MidiProgram;
+import name.ulbricht.synthesizer.audio.Partial;
 import name.ulbricht.synthesizer.audio.Pitch;
 import name.ulbricht.synthesizer.audio.SpectrumSnapshot;
 import name.ulbricht.synthesizer.audio.Synthesizer;
@@ -41,15 +42,19 @@ import name.ulbricht.synthesizer.audio.WaveformBuffer;
 /// switching back needs no audio output to be opened again.
 public final class MainViewModel {
 
-    /// Time in seconds the waveform display covers.
-    private static final double WINDOW_TIME = 0.020;
-
     /// Lowest frequency the keyboard can produce, which is its lowest key at the lowest concert pitch.
     ///
     /// Derived from the concert pitches rather than written down, so that adding a lower one cannot
     /// quietly leave the waveform display without enough samples to find its starting point.
     private static final double MIN_FREQUENCY = Pitch.toFrequency(Pitch.LOWEST_NOTE,
             Stream.of(ConcertPitch.values()).mapToDouble(ConcertPitch::getFrequency).min().orElseThrow());
+
+    /// Lowest ratio of a partial to the fundamental of its note.
+    private static final double MIN_RATIO = Instrument.getAll().stream()
+            .flatMap(instrument -> instrument.getPartials().stream()).mapToDouble(Partial::ratio).min().orElseThrow();
+
+    /// Time in seconds the waveform display covers at most.
+    private static final double MAX_WINDOW_TIME = 0.200;
 
     /// Node of the user preferences holding the settings.
     static final String NODE = "name/ulbricht/synthesizer";
@@ -68,6 +73,10 @@ public final class MainViewModel {
 
     /// The keys held down, so that switching the sound source can release their notes where they sound.
     private final BitSet heldNotes = new BitSet();
+
+    private final int[] soundingNotes = new int[SpectrumSnapshot.getCapacity()];
+    private final double[] soundingFrequencies = new double[SpectrumSnapshot.getCapacity()];
+    private final double[] soundingLevels = new double[SpectrumSnapshot.getCapacity()];
 
     /// Whether [#start()] has been called, after which a selected MIDI device is opened at once.
     private boolean started;
@@ -332,19 +341,39 @@ public final class MainViewModel {
         }
     }
 
-    /// {@return the number of frames the waveform display covers}
-    public int getDisplayFrames() {
-        return (int) Math.min(Math.round(WINDOW_TIME * Synthesizer.SAMPLE_RATE), WaveformBuffer.getCapacity());
-    }
-
     /// {@return the number of frames to read for one picture of the waveform}
     ///
-    /// Larger than [#getDisplayFrames()], because the display has to look back a full period of the
-    /// lowest tone to find the point it starts drawing at.
+    /// Enough for the longest time the display covers, and for looking back from there by a full period of the
+    /// lowest partial to find the point it starts drawing at.
     public int getSampleFrames() {
+        final var longest = (int) Math.round(MAX_WINDOW_TIME * Synthesizer.SAMPLE_RATE);
+        return Math.min(longest + getLookBackFrames(MIN_FREQUENCY * MIN_RATIO), WaveformBuffer.getCapacity());
+    }
+
+    /// Returns the number of frames the display of the waveform looks back to find the point it starts at.
+    ///
+    /// This is a full period of the lowest partial, but never less than one of the lowest key. In a chord the
+    /// partials meet much more rarely than once per period, so a high one needs more than that.
+    ///
+    /// @param lowestFrequency the frequency of the lowest partial in Hertz
+    /// @return the number of frames
+    public int getLookBackFrames(final double lowestFrequency) {
         // One extra frame, so a full period is always enclosed by two samples that can be compared
-        final var lookBack = (int) Math.ceil(Synthesizer.SAMPLE_RATE / MIN_FREQUENCY) + 1;
-        return Math.min(getDisplayFrames() + lookBack, WaveformBuffer.getCapacity());
+        return (int) Math.ceil(Synthesizer.SAMPLE_RATE / Math.min(lowestFrequency, MIN_FREQUENCY)) + 1;
+    }
+
+    /// Returns the frequency of the lowest partial that currently sounds.
+    ///
+    /// @return the frequency in Hertz, or 0 if there is silence
+    public double readLowestFrequency() {
+        final var count = readSpectrum(this.soundingNotes, this.soundingFrequencies, this.soundingLevels);
+        var lowest = 0d;
+        for (var index = 0; index < count; index++) {
+            if (lowest == 0 || this.soundingFrequencies[index] < lowest) {
+                lowest = this.soundingFrequencies[index];
+            }
+        }
+        return lowest;
     }
 
     /// Copies the most recently rendered samples into the given arrays, oldest first.

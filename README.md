@@ -116,9 +116,14 @@ Each of the three screens above the settings shows one view of the sound. Partia
 every frame, the instrument sheet only when another instrument is selected. While a MIDI device plays, the
 screens are dark.
 
-**Partials** shows every partial that currently sounds as a line at its own frequency, within the range
-of human hearing from 20 Hz to 20 kHz. The picture is not computed from the output but read from the synthesizer, which knows the frequency and the level of
-every partial exactly. A transform of the output could not show the same thing: at 48 kHz a 2048 point
+All three screens share a grid of ten columns and eight rows. The labels stand in the margins around it, so
+no line crosses them. Partials and waveform **glow after** like the phosphor of a tube: instead of being
+cleared, the picture is darkened a little before the next one is drawn, by an amount that follows from the
+time passed and not from the number of pictures.
+
+**Partials** shows every partial that currently sounds as a line at its own frequency, over the
+ten octaves up to 16 kHz. The picture is not computed from the output but read from the synthesizer, which knows the
+frequency and the level of every partial exactly. A transform of the output could not show the same thing: at 48 kHz a 2048 point
 transform has bins 23.4 Hz apart, while the partials of the lowest key are 27.5 Hz apart, so they
 cannot be told apart. Bins fine enough for that need a window of 170 ms, and the sixteenth partial of
 a piano has a decay time of 78 ms - it is gone before the window is full. The time-frequency trade-off
@@ -128,9 +133,10 @@ The other side of that coin: a picture drawn from the model cannot show aliasing
 no partial above half the sample rate. Only a transform of the output could, and that is what it would
 be needed for if the instruments ever stopped being sums of sines.
 
-Both scales are logarithmic. Frequency, because every octave should take the same space - linear would
+Both scales are logarithmic. Frequency, because every octave should take the same space, a column of the grid - linear would
 push the lowest five octaves into the leftmost tenth of the width. Level, because a partial at an
-amplitude of 0.05 would otherwise be a pixel above the axis. The second one has a side effect that
+amplitude of 0.05 would otherwise be a pixel above the axis. A row of the grid is 6 dB, the half of an
+amplitude, and the scale ends at -48 dB. The second one has a side effect that
 turns out to be the real gain: an exponential decay becomes an even slide, so a decay time can be read
 straight off the picture. The hue of a partial follows the pitch class of its note, so all octaves of one note share
 a color and the partials of a chord stay apart.
@@ -142,12 +148,19 @@ column shows the minimum and the maximum of the signal across it, sampled at fra
 keep their distance to the trigger. Without the trigger the curve would jump across the area with every
 frame, because the frame rate is not synchronized with the sound.
 
+The time shown follows the lowest partial that sounds: a column of the grid covers the smallest step of the
+series 1, 2, 5, 10 with which the picture holds at least two and a half periods. That is 10 ms for the lowest key
+and 1 ms for the middle C, so a low note shows whole periods and a high one more than a dense band. The value is
+shown below the grid.
+
 **Instrument** needs no audio at all - everything in it follows from the partials of the selected
-instrument. The upper panel is one bar per partial over its ratio to the fundamental, the lower one a
-curve per partial showing how its amplitude falls over time. On a scale of decibels an exponential decay
-is a straight line, so a rule like `5 s / n^1.5` shows up as a fan and a partial that does not fade as a
-horizontal line. That is the whole difference between an organ and a piano in one picture, which makes
-this the view to tune the numbers in.
+instrument. The upper half is one bar per partial over its ratio to the fundamental, with the
+ratio below it: 2 is an octave above the note played. The partials of an organ are whole multiples, the ones of a
+bell are not. A piano string is stiff and its partials lie slightly higher, but they are numbered as multiples. The
+lower half is the course of a note, the sum of its partials from the key going down until the sound has died away.
+A dashed line marks the moment the key is released. An organ stays level until then, while a piano has lost most of its
+sound long before. That is the whole difference between the two in one picture, which makes this the view to tune
+the numbers in.
 
 ### Getting the Data out of the Render Loop
 
@@ -155,9 +168,9 @@ Two mechanisms, because there are two kinds of data, and neither may block the a
 
 `WaveformBuffer` carries a stream of samples. The writer appends without any memory barrier and makes
 the whole block visible with a single volatile write at the end, so the cost in the render loop is one
-store per block instead of one per sample. Its 4096 frames per channel are enough even for the lowest
-note: at the lowest concert pitch A0 sits at 25.9 Hz, so a full period of look-back is 1851 frames, plus
-a 20 ms window of 960 frames.
+store per block instead of one per sample. Its 16384 frames per channel are enough even for the
+lowest sound: at the lowest concert pitch A0 sits at 25.9 Hz and the lowest partial of the bell an octave below, so a
+full period of look-back is 3702 frames, plus a window of up to 200 ms or 9600 frames.
 
 `SpectrumSnapshot` carries a picture of a state rather than a stream, and that changes what it takes. A
 single buffer would tear, because the writer overwrites the same places every block and the display
@@ -410,10 +423,10 @@ The project is organized as a single-module Maven project:
     * `TextDisplay` - The display showing the sound source and the instrument
     * `ScrollNotches` - Counts the notches of the mouse wheel for `Knob` and `EndlessWheel`
     * `WindowFocus` - Tells `Knob` and `EndlessWheel` to let go when the window loses the focus
-    * `CanvasView` - Base of the views drawing on a canvas, including the scale of decibels
+    * `CanvasView` - Base of the views drawing on a canvas, with the grid, the glow and the scale of decibels
     * `SpectrumView` - Every sounding partial as a line at its own frequency
     * `ScopeView` - The waveform of both channels, triggered so it stands still
-    * `InstrumentView` - Amplitudes and decay curves of the selected instrument
+    * `InstrumentView` - Partials of the selected instrument and the course of a note
 * `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations, and the
   window icons in `icons/`, generated
 * `src/test/java/` - JUnit tests; none of them needs an audio device or a display.

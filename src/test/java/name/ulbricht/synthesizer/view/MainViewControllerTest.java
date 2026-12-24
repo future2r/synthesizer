@@ -16,6 +16,7 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.SnapshotParameters;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.image.Image;
@@ -25,6 +26,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.layout.Region;
+import javafx.scene.paint.Color;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -407,7 +409,12 @@ class MainViewControllerTest {
     }
 
     private static Image snapshot(final Node node) throws Exception {
-        return HeadlessToolkit.call(() -> node.snapshot(null, null));
+        return HeadlessToolkit.call(() -> {
+            // The traces brighten what is behind them, so they would not show on a white background
+            final var parameters = new SnapshotParameters();
+            parameters.setFill(Color.BLACK);
+            return node.snapshot(parameters, null);
+        });
     }
 
     private static boolean isSame(final Image first, final Image second) {
