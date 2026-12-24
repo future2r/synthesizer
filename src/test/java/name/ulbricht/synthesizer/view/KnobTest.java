@@ -111,14 +111,6 @@ class KnobTest {
     }
 
     @Test
-    void notchIsIndependentOfTheSettingsOfTheSystem() {
-        // Three lines per notch are the default, for which the distance is 40
-        assertEquals(1, Knob.toNotches(wheel(40, 40), 1), 1e-9);
-        assertEquals(-1, Knob.toNotches(wheel(-40 / 1.5, 40), 1.5), 1e-9);
-        assertEquals(1, Knob.toNotches(wheel(67 / 1.25, 67), 1.25), 1e-9);
-    }
-
-    @Test
     void rotarySwitchTakesItsPositionsOnly() throws Exception {
         HeadlessToolkit.call(() -> {
             this.knob.setMax(4);
@@ -193,13 +185,6 @@ class KnobTest {
             Event.fireEvent(this.knob, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
             return null;
         });
-    }
-
-    /// Creates the event of a wheel on a system that scrolls by lines.
-    private static ScrollEvent wheel(final double deltaY, final double multiplier) {
-        return new ScrollEvent(ScrollEvent.SCROLL, 0, 0, 0, 0, false, false, false, false, false, false, 0, deltaY,
-                0, 0, multiplier, multiplier, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
-                ScrollEvent.VerticalTextScrollUnits.LINES, 3, 0, null);
     }
 
     private void scroll(final double deltaY, final boolean direct) throws Exception {

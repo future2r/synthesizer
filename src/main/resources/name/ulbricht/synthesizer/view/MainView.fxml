@@ -1,23 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <?import java.net.URL?>
-<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.RowConstraints?>
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
+<?import name.ulbricht.synthesizer.view.EndlessWheel?>
 <?import name.ulbricht.synthesizer.view.InstrumentView?>
 <?import name.ulbricht.synthesizer.view.KeyboardView?>
 <?import name.ulbricht.synthesizer.view.Knob?>
 <?import name.ulbricht.synthesizer.view.MainViewModel?>
+<?import name.ulbricht.synthesizer.view.MidiChannelView?>
+<?import name.ulbricht.synthesizer.view.NotationView?>
+<?import name.ulbricht.synthesizer.view.NoteHistoryView?>
+<?import name.ulbricht.synthesizer.view.PushSwitch?>
 <?import name.ulbricht.synthesizer.view.ScopeView?>
-<?import name.ulbricht.synthesizer.view.SelectionDisplay?>
 <?import name.ulbricht.synthesizer.view.SpectrumView?>
+<?import name.ulbricht.synthesizer.view.TextDisplay?>
 
 <BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
     fx:controller="name.ulbricht.synthesizer.view.MainViewController"
-    styleClass="front-panel" minWidth="1060" minHeight="520" prefWidth="1280" prefHeight="640">
+    styleClass="front-panel" minHeight="520" prefWidth="1280" prefHeight="640">
 
     <stylesheets>
         <URL value="@MainView.css" />
@@ -30,27 +37,36 @@
     <center>
 
         <!-- The screens show what the additive synthesizer renders. A MIDI device plays on its own audio
-             output, so while one is selected they are dark, and a hint takes the place of the waveform. -->
+             output, so while one is selected they show what is played and sent instead. Both names are printed
+             below a screen, because neither of them can change. -->
         <HBox styleClass="screens">
 
             <VBox styleClass="screen" HBox.hgrow="ALWAYS">
                 <StackPane styleClass="bezel" VBox.vgrow="ALWAYS">
                     <SpectrumView fx:id="spectrumView" />
+                    <NoteHistoryView fx:id="noteHistoryView" />
                 </StackPane>
-                <Label text="%view.spectrum" />
+                <HBox styleClass="screen-names">
+                    <Label text="%view.spectrum" />
+                    <Label styleClass="midi-name" text="%view.noteHistory" />
+                </HBox>
             </VBox>
 
             <VBox styleClass="screen" HBox.hgrow="ALWAYS">
                 <StackPane styleClass="bezel" VBox.vgrow="ALWAYS">
                     <ScopeView fx:id="scopeView" />
-                    <Label fx:id="midiHintLabel" styleClass="midi-hint" text="%view.midi" wrapText="true" />
+                    <NotationView fx:id="notationView" />
                 </StackPane>
-                <Label text="%view.scope" />
+                <HBox styleClass="screen-names">
+                    <Label text="%view.scope" />
+                    <Label styleClass="midi-name" text="%view.notation" />
+                </HBox>
             </VBox>
 
             <VBox styleClass="screen" HBox.hgrow="ALWAYS">
                 <StackPane styleClass="bezel" VBox.vgrow="ALWAYS">
                     <InstrumentView fx:id="instrumentView" />
+                    <MidiChannelView fx:id="midiChannelView" />
                 </StackPane>
                 <Label text="%view.instrument" />
             </VBox>
@@ -63,48 +79,71 @@
 
         <VBox>
 
-            <HBox styleClass="controls">
+            <!-- The controls stand in the first row, what is printed below them in the second one -->
+            <GridPane styleClass="controls">
+                <columnConstraints>
+                    <ColumnConstraints halignment="CENTER" />
+                    <ColumnConstraints maxWidth="420" hgrow="ALWAYS" />
+                    <ColumnConstraints halignment="CENTER" />
+                    <!-- Takes what the display leaves: the selection stays at the left, the knobs at the right -->
+                    <ColumnConstraints maxWidth="Infinity" hgrow="SOMETIMES" />
+                    <ColumnConstraints halignment="CENTER" />
+                    <ColumnConstraints halignment="CENTER" />
+                    <ColumnConstraints halignment="CENTER" />
+                    <ColumnConstraints halignment="CENTER" />
+                </columnConstraints>
+                <rowConstraints>
+                    <RowConstraints valignment="BOTTOM" />
+                    <RowConstraints />
+                </rowConstraints>
 
-                <VBox styleClass="selections" HBox.hgrow="ALWAYS">
-                    <VBox styleClass="setting">
-                        <Label fx:id="soundSourceLabel" text="%settings.soundSource" mnemonicParsing="true" />
-                        <SelectionDisplay fx:id="soundSourceDisplay" />
-                    </VBox>
+                <StackPane styleClass="control" GridPane.columnIndex="0">
+                    <EndlessWheel fx:id="soundSourceWheel" radius="30" stepsPerTurn="8" />
+                </StackPane>
+                <Label fx:id="soundSourceLabel" text="%settings.soundSource" mnemonicParsing="true"
+                    minWidth="-Infinity" GridPane.columnIndex="0" GridPane.rowIndex="1" />
 
-                    <!-- Either the instruments of the additive synthesizer or the programs of a MIDI device
-                         are shown, depending on the sound source -->
-                    <VBox styleClass="setting">
-                        <Label fx:id="instrumentLabel" text="%settings.instrument" mnemonicParsing="true" />
-                        <StackPane>
-                            <SelectionDisplay fx:id="instrumentDisplay" />
-                            <SelectionDisplay fx:id="midiProgramDisplay" />
-                        </StackPane>
-                    </VBox>
-                </VBox>
+                <StackPane styleClass="control" GridPane.columnIndex="1">
+                    <TextDisplay fx:id="selectionDisplay" />
+                </StackPane>
 
-                <VBox styleClass="knob-setting">
-                    <Knob fx:id="volumeKnob" min="0" max="1" blockIncrement="0.05" majorTickUnit="0.25" />
-                    <Label fx:id="volumeLabel" text="%settings.volume" mnemonicParsing="true" />
-                </VBox>
+                <!-- Selects one of the instruments of the additive synthesizer or one of the programs of a
+                     MIDI device, depending on the sound source. General MIDI has its programs in groups of 8. -->
+                <StackPane styleClass="control" GridPane.columnIndex="2">
+                    <EndlessWheel fx:id="instrumentWheel" pageSteps="8" />
+                </StackPane>
+                <Label fx:id="instrumentLabel" text="%settings.instrument" mnemonicParsing="true"
+                    minWidth="-Infinity" GridPane.columnIndex="2" GridPane.rowIndex="1" />
 
-                <VBox styleClass="knob-setting">
-                    <Knob fx:id="balanceKnob" min="-1" max="1" blockIncrement="0.1" majorTickUnit="1" />
-                    <Label fx:id="balanceLabel" text="%settings.balance" mnemonicParsing="true" />
-                </VBox>
+                <Knob fx:id="volumeKnob" min="0" max="1" blockIncrement="0.05" majorTickUnit="0.25"
+                    GridPane.columnIndex="4" />
+                <Label fx:id="volumeLabel" text="%settings.volume" mnemonicParsing="true"
+                    minWidth="-Infinity" GridPane.columnIndex="4" GridPane.rowIndex="1" />
+
+                <Knob fx:id="balanceKnob" min="-1" max="1" blockIncrement="0.1" majorTickUnit="1"
+                    GridPane.columnIndex="5" />
+                <Label fx:id="balanceLabel" text="%settings.balance" mnemonicParsing="true"
+                    minWidth="-Infinity" GridPane.columnIndex="5" GridPane.rowIndex="1" />
 
                 <!-- The controller sets the upper end, one position per concert pitch -->
-                <VBox styleClass="knob-setting">
-                    <Knob fx:id="concertPitchKnob" min="0" blockIncrement="1" majorTickUnit="1" minorTickCount="0"
-                        snapToTicks="true" />
-                    <Label fx:id="concertPitchLabel" text="%settings.concertPitch" mnemonicParsing="true" />
+                <Knob fx:id="concertPitchKnob" min="0" blockIncrement="1" majorTickUnit="1" minorTickCount="0"
+                    snapToTicks="true" GridPane.columnIndex="6" />
+                <Label fx:id="concertPitchLabel" text="%settings.concertPitch" mnemonicParsing="true"
+                    minWidth="-Infinity" GridPane.columnIndex="6" GridPane.rowIndex="1" />
+
+                <VBox styleClass="control, switches" GridPane.columnIndex="7">
+                    <PushSwitch fx:id="showKeyLabelsSwitch" />
+                    <Label fx:id="showKeyLabelsLabel" text="%settings.showKeyLabels" mnemonicParsing="true"
+                        minWidth="-Infinity" />
+                    <PushSwitch fx:id="fullScreenSwitch" />
                 </VBox>
+                <Label fx:id="fullScreenLabel" text="%settings.fullScreen" mnemonicParsing="true"
+                    minWidth="-Infinity" GridPane.columnIndex="7" GridPane.rowIndex="1" />
+            </GridPane>
 
-                <CheckBox fx:id="showKeyLabelsCheckBox" minWidth="-Infinity" styleClass="toggle-switch"
-                    text="%settings.showKeyLabels" mnemonicParsing="true" />
-
-            </HBox>
-
-            <KeyboardView fx:id="keyboardView" showLabels="${viewModel.showKeyLabels}" />
+            <!-- Narrower keys could not carry their names. The controls may need more room, depending on the
+                 font of the system. -->
+            <KeyboardView fx:id="keyboardView" minWidth="1060" showLabels="${viewModel.showKeyLabels}" />
 
         </VBox>
 

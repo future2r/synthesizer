@@ -7,11 +7,17 @@ import java.util.function.Function;
 import javafx.animation.AnimationTimer;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 import name.ulbricht.synthesizer.Messages;
@@ -25,8 +31,11 @@ public final class MainViewController {
     /// Distance from the center within which the balance snaps to it.
     private static final double BALANCE_SNAP = 0.05;
 
-    /// Time the display of the sound source has to rest before the source is switched.
+    /// Time the wheel of the sound source has to rest before the source is switched.
     private static final Duration SOUND_SOURCE_DELAY = Duration.millis(600);
+
+    /// Key that switches the full screen.
+    private static final KeyCodeCombination FULL_SCREEN_KEY = new KeyCodeCombination(KeyCode.F11);
 
     @FXML
     private MainViewModel viewModel;
@@ -34,14 +43,15 @@ public final class MainViewController {
     @FXML
     private Label soundSourceLabel;
     @FXML
-    private SelectionDisplay<SoundSource> soundSourceDisplay;
+    private EndlessWheel soundSourceWheel;
+
+    @FXML
+    private TextDisplay selectionDisplay;
 
     @FXML
     private Label instrumentLabel;
     @FXML
-    private SelectionDisplay<Instrument> instrumentDisplay;
-    @FXML
-    private SelectionDisplay<MidiProgram> midiProgramDisplay;
+    private EndlessWheel instrumentWheel;
 
     @FXML
     private Label volumeLabel;
@@ -59,7 +69,14 @@ public final class MainViewController {
     private Knob concertPitchKnob;
 
     @FXML
-    private CheckBox showKeyLabelsCheckBox;
+    private Label showKeyLabelsLabel;
+    @FXML
+    private PushSwitch showKeyLabelsSwitch;
+
+    @FXML
+    private Label fullScreenLabel;
+    @FXML
+    private PushSwitch fullScreenSwitch;
 
     @FXML
     private SpectrumView spectrumView;
@@ -68,16 +85,27 @@ public final class MainViewController {
     @FXML
     private InstrumentView instrumentView;
     @FXML
-    private Label midiHintLabel;
+    private NoteHistoryView noteHistoryView;
+    @FXML
+    private NotationView notationView;
+    @FXML
+    private MidiChannelView midiChannelView;
 
     @FXML
     private KeyboardView keyboardView;
 
-    /// Switches the sound source once its display has come to rest.
+    /// The sound source shown on the display, ahead of the one of the view model while the wheel is turned.
+    private final ObjectProperty<SoundSource> displayedSoundSource = new SimpleObjectProperty<>(this,
+            "displayedSoundSource");
+
+    /// Switches the sound source once its wheel has come to rest.
     ///
-    /// Stepping through the sources passes devices nobody wants to play. Opening each of them would take its
+    /// Turning the wheel through the sources passes devices nobody wants to play. Opening each of them would take its
     /// time, and one that cannot be opened would block the way to the ones behind it.
     private final PauseTransition soundSourceDelay = new PauseTransition(SOUND_SOURCE_DELAY);
+
+    /// Whether the key of the full screen is held.
+    private boolean fullScreenKeyDown;
 
     /// Redraws the views once per pulse of the scene.
     ///
@@ -104,36 +132,25 @@ public final class MainViewController {
         // Each label belongs to the control below it. The assignment cannot be made in the FXML file,
         // because a reference there may only point at an element that has already been read, and the
         // label is read before the control it describes.
-        this.soundSourceLabel.setLabelFor(this.soundSourceDisplay);
+        this.soundSourceLabel.setLabelFor(this.soundSourceWheel);
+        this.instrumentLabel.setLabelFor(this.instrumentWheel);
         this.volumeLabel.setLabelFor(this.volumeKnob);
         this.balanceLabel.setLabelFor(this.balanceKnob);
         this.concertPitchLabel.setLabelFor(this.concertPitchKnob);
+        this.showKeyLabelsLabel.setLabelFor(this.showKeyLabelsSwitch);
+        this.fullScreenLabel.setLabelFor(this.fullScreenSwitch);
 
-        this.soundSourceDisplay.setItems(this.viewModel.getSoundSources(), createSoundSourceConverter());
         connectSoundSource();
+        connectInstrument();
 
-        this.instrumentDisplay.setItems(this.viewModel.getInstruments(), createConverter(Instrument::getKey));
-        this.instrumentDisplay.getValueFactory().valueProperty()
-                .bindBidirectional(this.viewModel.instrumentProperty());
-
-        this.midiProgramDisplay.setItems(this.viewModel.getMidiPrograms(), createMidiProgramConverter());
-        this.midiProgramDisplay.getValueFactory().valueProperty()
-                .bindBidirectional(this.viewModel.midiProgramProperty());
-
-        // The instrument label serves the instruments of the synthesizer and the programs of a MIDI
-        // device, whichever of the two is shown
+        // The sound of a MIDI device cannot be watched, so the screens show what is played and sent instead
         final var midi = this.viewModel.midiProperty();
-        this.instrumentDisplay.visibleProperty().bind(midi.not());
-        this.midiProgramDisplay.visibleProperty().bind(midi);
-        this.instrumentLabel.labelForProperty().bind(midi.map(isMidi -> isMidi
-                ? this.midiProgramDisplay
-                : this.instrumentDisplay));
-
-        // While a MIDI device plays, there is nothing to watch: the screens stay dark except for a hint
         this.spectrumView.visibleProperty().bind(midi.not());
         this.scopeView.visibleProperty().bind(midi.not());
         this.instrumentView.visibleProperty().bind(midi.not());
-        this.midiHintLabel.visibleProperty().bind(midi);
+        this.noteHistoryView.visibleProperty().bind(midi);
+        this.notationView.visibleProperty().bind(midi);
+        this.midiChannelView.visibleProperty().bind(midi);
 
         this.viewModel.setOnMidiFailure(this::reportMidiFailure);
 
@@ -154,13 +171,16 @@ public final class MainViewController {
             }
         });
 
-        this.showKeyLabelsCheckBox.selectedProperty().bindBidirectional(this.viewModel.showKeyLabelsProperty());
+        this.showKeyLabelsSwitch.selectedProperty().bindBidirectional(this.viewModel.showKeyLabelsProperty());
 
         this.keyboardView.setOnNoteOn(this.viewModel::noteOn);
         this.keyboardView.setOnNoteOff(this.viewModel::noteOff);
 
         this.spectrumView.setViewModel(this.viewModel);
         this.scopeView.setViewModel(this.viewModel);
+        this.noteHistoryView.setViewModel(this.viewModel);
+        this.notationView.setViewModel(this.viewModel);
+        this.midiChannelView.setViewModel(this.viewModel);
 
         // The instrument sheet shows no movement, so it is drawn when its subject changes rather than
         // once per frame
@@ -171,9 +191,9 @@ public final class MainViewController {
         this.redrawTimer.start();
     }
 
-    /// Connects the display of the sound source, which takes effect only once it has come to rest.
+    /// Connects the wheel of the sound source, which takes effect only once it has come to rest.
     private void connectSoundSource() {
-        final var displayed = this.soundSourceDisplay.getValueFactory().valueProperty();
+        final var displayed = this.displayedSoundSource;
         final var selected = this.viewModel.soundSourceProperty();
 
         displayed.set(selected.get());
@@ -184,6 +204,41 @@ public final class MainViewController {
             displayed.set(newValue);
             this.soundSourceDelay.stop();
         });
+
+        this.soundSourceWheel.setOnTurned(steps -> displayed.set(
+                step(this.viewModel.getSoundSources(), displayed.get(), steps)));
+
+        final var text = displayed.map(MainViewController::toText);
+        this.selectionDisplay.upperTextProperty().bind(text);
+        this.soundSourceWheel.valueTextProperty().bind(text);
+    }
+
+    /// Connects the wheel of the instrument, which selects an instrument of the additive synthesizer or a
+    /// program of a MIDI device, depending on the sound source.
+    private void connectInstrument() {
+        final var midi = this.viewModel.midiProperty();
+        final var instrument = this.viewModel.instrumentProperty();
+        final var program = this.viewModel.midiProgramProperty();
+
+        this.instrumentWheel.setOnTurned(steps -> {
+            // The display may already show another sound source, and that is the one the user means
+            this.viewModel.setSoundSource(this.displayedSoundSource.get());
+            if (midi.get()) {
+                program.set(step(this.viewModel.getMidiPrograms(), program.get(), steps));
+            } else {
+                instrument.set(step(this.viewModel.getInstruments(), instrument.get(), steps));
+            }
+        });
+
+        // The programs would take more than five turns, while all instruments fit into a single one
+        this.instrumentWheel.acceleratedProperty().bind(midi);
+
+        final var text = Bindings.createStringBinding(() -> midi.get()
+                ? toText(program.get())
+                : toText(this.viewModel.getInstruments().indexOf(instrument.get()), instrument.get()),
+                midi, instrument, program);
+        this.selectionDisplay.lowerTextProperty().bind(text);
+        this.instrumentWheel.valueTextProperty().bind(text);
     }
 
     /// Connects the knob of the concert pitch, a rotary switch with one position per concert pitch.
@@ -193,16 +248,53 @@ public final class MainViewController {
         final var position = this.concertPitchKnob.valueProperty();
 
         this.concertPitchKnob.setMax(concertPitches.size() - 1.0);
-        this.concertPitchKnob.setLabelFormatter(createConcertPitchFormatter(concertPitches));
+        this.concertPitchKnob.setLabelFormatter(createConcertPitchFormatter(concertPitches,
+                pitch -> "%.0f".formatted(pitch.getFrequency())));
+        this.concertPitchKnob.setNameFormatter(createConcertPitchFormatter(concertPitches,
+                pitch -> Messages.getString(pitch.getKey())));
 
         position.set(concertPitches.indexOf(selected.get()));
         position.addListener((_, _, newValue) -> selected.set(concertPitches.get(
                 (int) Math.round(newValue.doubleValue()))));
         selected.addListener((_, _, newValue) -> position.set(concertPitches.indexOf(newValue)));
 
-        // The value of the knob is only the number of its position, so a screen reader is told the name
-        final var converter = createConverter(ConcertPitch::getKey);
-        this.concertPitchKnob.accessibleHelpProperty().bind(selected.map(converter::toString));
+        // The value of the knob is only the number of its position, so a screen reader is told its meaning
+        this.concertPitchKnob.accessibleHelpProperty().bind(selected.map(pitch -> "%.0f Hz, %s".formatted(
+                pitch.getFrequency(), Messages.getString(pitch.getKey()))));
+    }
+
+    /// Connects the switch of the full screen with the window, which F11 switches as well.
+    ///
+    /// The window decides about the state, because the Escape key and the system can end the full screen, too.
+    ///
+    /// @param stage the window, which must have its scene
+    public void connectStage(final Stage stage) {
+        final var selected = this.fullScreenSwitch.selectedProperty();
+        selected.set(stage.isFullScreen());
+        selected.addListener((_, _, newValue) -> stage.setFullScreen(newValue));
+        stage.fullScreenProperty().addListener((_, _, newValue) -> selected.set(newValue));
+
+        // The switch stays in sight and lit, so nobody has to be told how to get out
+        stage.setFullScreenExitHint("");
+
+        // Not an accelerator, because that would switch again with every repetition of a key that is held
+        final var scene = stage.getScene();
+        scene.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
+            if (FULL_SCREEN_KEY.match(event)) {
+                if (!this.fullScreenKeyDown) {
+                    this.fullScreenKeyDown = true;
+                    this.fullScreenSwitch.fire();
+                }
+                event.consume();
+            }
+        });
+        scene.addEventHandler(KeyEvent.KEY_RELEASED, event -> {
+            if (event.getCode() == FULL_SCREEN_KEY.getCode()) {
+                this.fullScreenKeyDown = false;
+            }
+        });
+        // Another window that takes over also takes the release of the key
+        WindowFocus.onLost(this.fullScreenSwitch, () -> this.fullScreenKeyDown = false);
     }
 
     /// Opens the audio output and starts rendering.
@@ -220,13 +312,15 @@ public final class MainViewController {
         this.keyboardView.releaseAllNotes();
 
         // The display may be ahead of the sound source, and what it shows is what the user has chosen
-        this.viewModel.close(this.soundSourceDisplay.getValue());
+        this.viewModel.close(this.displayedSoundSource.get());
     }
 
     /// Redraws the views that show something moving.
     private void redrawViews() {
-        // While a MIDI device plays, the views are hidden and would show nothing anyway
+        // Only the views of the selected sound source are visible
         if (this.viewModel.isMidi()) {
+            this.noteHistoryView.refresh();
+            this.notationView.refresh();
             return;
         }
 
@@ -237,7 +331,7 @@ public final class MainViewController {
 
     /// Tells the user that a MIDI device cannot be played and goes back to the additive synthesizer.
     ///
-    /// The selection is changed later rather than at once, because the display that selected the
+    /// The selection is changed later rather than at once, because the property that selected the
     /// device may still be in the middle of passing its value on.
     ///
     /// @param deviceName the name of the device
@@ -248,82 +342,68 @@ public final class MainViewController {
                 Messages.getString("error.midi.text").formatted(deviceName));
         alert.setTitle(Messages.getString("application.title"));
         alert.setHeaderText(Messages.getString("error.midi.header"));
+        // Without an owner it could end up behind the window in full screen and block it unseen. At the start of the
+        // application there is no window yet.
+        final var scene = this.keyboardView.getScene();
+        if (scene != null) {
+            alert.initOwner(scene.getWindow());
+        }
         alert.show();
     }
 
-    /// {@return a converter that shows the additive synthesizer under its localized name and a MIDI
-    /// device under the name the system gives it}
-    private static StringConverter<SoundSource> createSoundSourceConverter() {
-        return new StringConverter<>() {
-
-            @Override
-            public String toString(final SoundSource source) {
-                return switch (source) {
-                    case null -> "";
-                    case SoundSource.Additive _ -> Messages.getString("soundSource.additive");
-                    case SoundSource.Midi(var output) -> Messages.getString("soundSource.midi")
-                            .formatted(output.getName());
-                };
-            }
-
-            @Override
-            public SoundSource fromString(final String text) {
-                return null;
-            }
-        };
-    }
-
-    /// {@return a converter that shows a General MIDI program with the number the standard gives it}
-    private static StringConverter<MidiProgram> createMidiProgramConverter() {
-        return new StringConverter<>() {
-
-            @Override
-            public String toString(final MidiProgram program) {
-                // The standard counts from 1, the messages from 0
-                return program != null
-                        ? (program.number() + 1) + " " + Messages.getString(program.getKey())
-                        : "";
-            }
-
-            @Override
-            public MidiProgram fromString(final String text) {
-                // The display is not editable, so it never converts a text back into an item
-                return null;
-            }
-        };
-    }
-
-    /// Creates a converter that shows an item under its localized name.
+    /// Returns the item a number of steps away from another one. After the last item follows the first one again.
     ///
-    /// @param <T>         the type of the items
-    /// @param keyFunction returns the key of the name of an item in the resource bundle
-    /// @return the converter
-    private static <T> StringConverter<T> createConverter(final Function<T, String> keyFunction) {
-        return new StringConverter<>() {
+    /// @param <T>     the type of the items
+    /// @param items   the items
+    /// @param current the item to start from
+    /// @param steps   the number of steps, negative to go back
+    /// @return the item
+    private static <T> T step(final List<T> items, final T current, final int steps) {
+        return items.get(Math.floorMod(items.indexOf(current) + steps, items.size()));
+    }
 
-            @Override
-            public String toString(final T item) {
-                return item != null ? Messages.getString(keyFunction.apply(item)) : "";
-            }
-
-            @Override
-            public T fromString(final String text) {
-                // The display is not editable, so it never converts a text back into an item
-                return null;
-            }
+    /// Returns the text shown for a sound source: the localized name of the additive synthesizer, or the name
+    /// the system gives a MIDI device.
+    ///
+    /// @param source the sound source
+    /// @return the text
+    private static String toText(final SoundSource source) {
+        return switch (source) {
+            case SoundSource.Additive _ -> Messages.getString("soundSource.additive");
+            case SoundSource.Midi(var output) -> Messages.getString("soundSource.midi").formatted(output.getName());
         };
     }
 
-    /// Creates a converter that shows a position of the concert pitch knob as a frequency.
+    /// Returns the text shown for an instrument.
+    ///
+    /// @param index      the position of the instrument
+    /// @param instrument the instrument
+    /// @return the text
+    private static String toText(final int index, final Instrument instrument) {
+        return "%02d %s".formatted(index + 1, Messages.getString(instrument.getKey()));
+    }
+
+    /// Returns the text shown for a General MIDI program, with the number the standard gives it.
+    ///
+    /// @param program the program
+    /// @return the text
+    private static String toText(final MidiProgram program) {
+        // The standard counts from 1, the messages from 0
+        return "%03d %s".formatted(program.number() + 1, Messages.getString(program.getKey()));
+    }
+
+    /// Creates a converter that shows a position of the concert pitch knob as a text.
     ///
     /// @param concertPitches the concert pitches in the order of the positions
+    /// @param textFunction   returns the text of a concert pitch
     /// @return the converter
-    private static StringConverter<Double> createConcertPitchFormatter(final List<ConcertPitch> concertPitches) {
+    private static StringConverter<Double> createConcertPitchFormatter(final List<ConcertPitch> concertPitches,
+            final Function<ConcertPitch, String> textFunction) {
         return new StringConverter<>() {
 
             @Override
             public String toString(final Double value) {
-                return "%.0f".formatted(concertPitches.get((int) Math.round(value)).getFrequency());
+                return textFunction.apply(concertPitches.get((int) Math.round(value)));
             }
 
             @Override

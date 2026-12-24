@@ -60,7 +60,7 @@ class MessagesTest {
                     assertTrue(mnemonics.add(Character.toUpperCase(text.charAt(position + 1))), file + ": " + text);
                 }
             }
-            assertEquals(6, mnemonics.size(), file);
+            assertEquals(7, mnemonics.size(), file);
         }
     }
 

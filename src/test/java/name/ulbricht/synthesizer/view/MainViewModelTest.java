@@ -23,6 +23,7 @@ import name.ulbricht.synthesizer.audio.RecordingMidiDevice.Message;
 import name.ulbricht.synthesizer.audio.SpectrumSnapshot;
 import name.ulbricht.synthesizer.audio.Synthesizer;
 import name.ulbricht.synthesizer.audio.SynthesizerRendering;
+import name.ulbricht.synthesizer.audio.WaveformBuffer;
 
 /// Tests that the settings reach the synthesizer and the preferences, which are kept in memory. The
 /// synthesizer is never started, so nothing is played.
@@ -158,6 +159,26 @@ class MainViewModelTest {
     }
 
     @Test
+    void onlyNotesOfTheMidiDeviceAreRemembered() {
+        final var history = this.viewModel.getNoteHistory();
+        this.viewModel.noteOn(A4);
+        assertEquals(List.of(), history.getEntries());
+
+        // The key is still down, but the device does not play its note
+        this.viewModel.setSoundSource(this.midi);
+        assertEquals(List.of(), history.getHeldNotes());
+
+        this.viewModel.noteOn(A4 + 3);
+        assertEquals(List.of(A4 + 3), history.getHeldNotes());
+        this.viewModel.noteOff(A4 + 3);
+        assertEquals(List.of(), history.getHeldNotes());
+        assertEquals(1, history.getEntries().size());
+
+        this.viewModel.setSoundSource(SoundSource.ADDITIVE);
+        assertEquals(List.of(), history.getEntries());
+    }
+
+    @Test
     void settingsReachTheMidiDevice() {
         this.viewModel.setVolume(1);
         this.viewModel.setBalance(1);
@@ -239,7 +260,8 @@ class MainViewModelTest {
         this.viewModel.noteOn(A4);
         renderAndReadSpectrum();
 
-        final var left = new float[this.viewModel.getSampleFrames()];
+        // The latest samples only, because both settings take a moment to reach their value
+        final var left = new float[4800];
         final var right = new float[left.length];
         assertEquals(left.length, this.viewModel.readWaveform(left, right));
         assertEquals(0, peak(left), 0.001);
@@ -247,10 +269,29 @@ class MainViewModelTest {
     }
 
     @Test
-    void waveformWindowLooksBackAPeriodOfTheLowestNote() {
-        // 20 ms are shown; A0 at the lowest concert pitch takes 1851 frames for one period
-        assertEquals(960, this.viewModel.getDisplayFrames());
-        assertTrue(this.viewModel.getSampleFrames() >= 960 + 1851);
+    void waveformWindowLooksBackAPeriodOfTheLowestPartial() {
+        // A0 at the lowest concert pitch takes 1851 frames for one period, which is the least to look back
+        assertEquals(1852, this.viewModel.getLookBackFrames(440));
+        assertEquals(4801, this.viewModel.getLookBackFrames(10));
+
+        // Up to 200 ms are shown, and a bell has a partial an octave below its fundamental. The buffer holds
+        // some blocks more, so that the writer does not catch up with the reader
+        assertEquals(9600 + 3702 + 1, this.viewModel.getSampleFrames(), 1);
+        assertTrue(this.viewModel.getSampleFrames() < WaveformBuffer.getCapacity() - 2000);
+    }
+
+    @Test
+    void lowestFrequencyIsTheOneOfTheLowestSoundingPartial() {
+        assertEquals(0, this.viewModel.readLowestFrequency());
+
+        this.viewModel.noteOn(A4 + 12);
+        this.viewModel.noteOn(A4);
+        renderAndReadSpectrum();
+        assertEquals(440, this.viewModel.readLowestFrequency(), 0.01);
+
+        this.viewModel.noteOff(A4);
+        renderAndReadSpectrum();
+        assertEquals(880, this.viewModel.readLowestFrequency(), 0.01);
     }
 
     private int renderAndReadSpectrum() {

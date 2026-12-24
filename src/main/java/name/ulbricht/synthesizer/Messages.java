@@ -5,7 +5,7 @@ import java.util.ResourceBundle;
 /// Gives access to the localized texts of the application.
 ///
 /// FXML resolves its own texts through the `%key` syntax, so this class is only needed where a text is
-/// built in code, such as note names, the items of a choice box and the captions drawn on a canvas.
+/// built in code, such as note names, the lines of the display and the captions drawn on a canvas.
 public final class Messages {
 
     /// Base name of the resource bundle holding the localized texts.

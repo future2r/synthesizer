@@ -1,30 +1,47 @@
 package name.ulbricht.synthesizer.view;
 
+import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.TextAlignment;
+
+import name.ulbricht.synthesizer.audio.Synthesizer;
 
 /// Draws the samples that were written to the audio output, one curve per channel.
 ///
 /// The picture shows the signal itself and not a signal recomputed from the settings, which is what
 /// makes the amplitude ramps, the panning and a limited chord visible.
+///
+/// The time it covers follows the lowest partial that sounds, so that a low note shows whole periods and a
+/// high one more than a dense band.
 public final class ScopeView extends CanvasView {
 
-    /// Gap between the two curves.
-    private static final double GAP = 8;
+    /// Smallest number of periods of the lowest partial the picture covers.
+    private static final double MIN_PERIODS = 2.5;
 
-    /// Distance of a label from the edge of the area.
-    private static final double LABEL_MARGIN = 4;
+    /// Time a column of the grid covers before anything has sounded, in seconds.
+    private static final double DEFAULT_TIME_PER_COLUMN = 0.002;
+
+    /// Rows of the grid between the axis of a channel and its full scale.
+    private static final int ROWS_PER_SIDE = ROWS / 4;
+
+    private static final double CURVE_WIDTH = 1.3;
+    private static final double SHINE_WIDTH = 5;
+
+    /// Distance of a label from the left edge of the grid.
+    private static final double LABEL_MARGIN = 7;
 
     private MainViewModel viewModel;
 
     private float[] left = new float[0];
     private float[] right = new float[0];
-    private int displayFrames;
+    private double timePerColumn = DEFAULT_TIME_PER_COLUMN;
 
     /// Creates a new scope view.
     public ScopeView() {
         // A public constructor without arguments is required, because the FXML loader creates the view
+        super(LABELED_MARGIN, true);
     }
 
     /// Sets the view model to read the samples from.
@@ -33,28 +50,68 @@ public final class ScopeView extends CanvasView {
     public void setViewModel(final MainViewModel viewModel) {
         this.viewModel = viewModel;
 
-        this.displayFrames = viewModel.getDisplayFrames();
-
         final var sampleFrames = viewModel.getSampleFrames();
         this.left = new float[sampleFrames];
         this.right = new float[sampleFrames];
     }
 
-    @Override
-    protected void draw(final GraphicsContext graphics, final double width, final double height) {
-        final var curveHeight = (height - GAP) / 2;
+    /// {@return the time a column of the grid covers, in seconds}
+    double getTimePerColumn() {
+        return this.timePerColumn;
+    }
 
+    @Override
+    protected void drawScale(final GraphicsContext graphics, final double width, final double height) {
+        final var rowHeight = height / ROWS;
+
+        graphics.setStroke(AXIS_COLOR);
+        strokeHorizontalLine(graphics, ROWS_PER_SIDE * rowHeight, width);
+        strokeHorizontalLine(graphics, (ROWS - ROWS_PER_SIDE) * rowHeight, width);
+
+        drawTimePerColumn(graphics, width, height, this.timePerColumn);
+
+        graphics.setTextAlign(TextAlignment.RIGHT);
+        graphics.setTextBaseline(VPos.CENTER);
+        graphics.setFill(PRIMARY_COLOR);
+        graphics.fillText("L", -LABEL_MARGIN, ROWS_PER_SIDE * rowHeight);
+        graphics.setFill(SECONDARY_COLOR);
+        graphics.fillText("R", -LABEL_MARGIN, (ROWS - ROWS_PER_SIDE) * rowHeight);
+    }
+
+    @Override
+    protected void drawTraces(final GraphicsContext graphics, final double width, final double height) {
         if (this.viewModel == null) {
-            drawChannel(graphics, 0, width, curveHeight, this.left, 0, 0, PRIMARY_COLOR, "L");
-            drawChannel(graphics, curveHeight + GAP, width, curveHeight, this.right, 0, 0, SECONDARY_COLOR, "R");
             return;
         }
 
-        final var count = this.viewModel.readWaveform(this.left, this.right);
-        final var start = findTrigger(this.left, this.right, count, this.displayFrames);
+        final var lowestFrequency = this.viewModel.readLowestFrequency();
+        if (lowestFrequency > 0) {
+            setTimePerColumn(toTimePerColumn(MIN_PERIODS / lowestFrequency));
+        }
 
-        drawChannel(graphics, 0, width, curveHeight, this.left, count, start, PRIMARY_COLOR, "L");
-        drawChannel(graphics, curveHeight + GAP, width, curveHeight, this.right, count, start, SECONDARY_COLOR, "R");
+        // In silence the last scale stays, and any place to start from will do
+        final var lookBack = this.viewModel.getLookBackFrames(
+                lowestFrequency > 0 ? lowestFrequency : Double.POSITIVE_INFINITY);
+        final var displayFrames = COLUMNS * this.timePerColumn * Synthesizer.SAMPLE_RATE;
+        final var count = this.viewModel.readWaveform(this.left, this.right);
+        final var start = findTrigger(this.left, this.right, count, (int) Math.ceil(displayFrames), lookBack);
+
+        final var rowHeight = height / ROWS;
+        final var step = displayFrames / width;
+        drawChannel(graphics, ROWS_PER_SIDE * rowHeight, width, rowHeight * ROWS_PER_SIDE, this.left, count, start,
+                step, PRIMARY_COLOR);
+        drawChannel(graphics, (ROWS - ROWS_PER_SIDE) * rowHeight, width, rowHeight * ROWS_PER_SIDE, this.right, count,
+                start, step, SECONDARY_COLOR);
+    }
+
+    /// Changes the time a column of the grid covers, together with the label showing it.
+    ///
+    /// @param timePerColumn the time in seconds
+    private void setTimePerColumn(final double timePerColumn) {
+        if (this.timePerColumn != timePerColumn) {
+            this.timePerColumn = timePerColumn;
+            refreshScale();
+        }
     }
 
     /// Finds the position the display starts drawing at.
@@ -78,18 +135,22 @@ public final class ScopeView extends CanvasView {
     /// @param right         the samples of the right channel
     /// @param count         the number of valid samples
     /// @param displayFrames the number of frames the picture covers
-    /// @return the position to start drawing at, or 0 if there is no crossing to start from
-    static double findTrigger(final float[] left, final float[] right, final int count, final int displayFrames) {
+    /// @param lookBack      the number of frames to search before the last position the picture fits at
+    /// @return the position to start drawing at, or the earliest one searched if there is no crossing
+    static double findTrigger(final float[] left, final float[] right, final int count, final int displayFrames,
+            final int lookBack) {
         final var last = count - displayFrames - 1;
 
         if (last <= 0) {
             return 0;
         }
 
-        var trigger = 0d;
+        // Older samples would show the past, such as the note before
+        final var first = Math.max(last - lookBack, 0);
+        var trigger = (double) first;
         var steepest = 0f;
-        var previous = left[0] + right[0];
-        for (var index = 0; index < last; index++) {
+        var previous = left[first] + right[first];
+        for (var index = first; index < last; index++) {
             final var current = left[index + 1] + right[index + 1];
             if (previous <= 0 && current > 0 && current - previous > steepest) {
                 steepest = current - previous;
@@ -133,9 +194,9 @@ public final class ScopeView extends CanvasView {
 
     /// Draws the samples of one channel.
     ///
-    /// One pixel column can cover more than one sample, so the column shows the minimum and the maximum of
-    /// the signal across it. Picking a single sample per column instead would undersample the signal and
-    /// paint a misleading picture at high frequencies.
+    /// One pixel column can cover more than one sample, so the curve passes the minimum and the maximum of
+    /// the signal across it, in the order they occur. Picking a single sample per column instead would
+    /// undersample the signal and paint a misleading picture at high frequencies.
     ///
     /// The column is scanned at evenly spaced fractional positions rather than at the whole samples
     /// falling inside it. Whole samples would make the picture depend on where the start position sits
@@ -143,50 +204,60 @@ public final class ScopeView extends CanvasView {
     /// about a pixel. The fractional positions keep their distance to the start, so as long as the start
     /// is a fixed point of the wave the picture is identical every time.
     ///
-    /// @param graphics the graphics to draw on
-    /// @param top      the upper edge of the area
-    /// @param width    the width of the area
-    /// @param height   the height of the area
-    /// @param samples  the samples of the channel
-    /// @param count    the number of valid samples
-    /// @param start    the position to start drawing at
-    /// @param color    the color of the curve
-    /// @param label    the label naming the channel
-    private void drawChannel(final GraphicsContext graphics, final double top, final double width,
-            final double height, final float[] samples, final int count, final double start, final Color color,
-            final String label) {
-        final var center = top + height / 2;
-        final var scale = height / 2;
-
-        graphics.setLineWidth(1);
-        graphics.setStroke(GRID_COLOR);
-        graphics.strokeLine(0, Math.floor(center) + 0.5, width, Math.floor(center) + 0.5);
-
-        graphics.setFill(LABEL_COLOR);
-        graphics.setTextAlign(TextAlignment.LEFT);
-        graphics.fillText(label, LABEL_MARGIN, top + LABEL_MARGIN + graphics.getFont().getSize());
-
+    /// @param graphics  the graphics to draw on
+    /// @param center    the position of the axis
+    /// @param width     the width of the area
+    /// @param amplitude the height of full scale above the axis
+    /// @param samples   the samples of the channel
+    /// @param count     the number of valid samples
+    /// @param start     the position to start drawing at
+    /// @param step      the number of samples per pixel column
+    /// @param color     the color of the curve
+    private void drawChannel(final GraphicsContext graphics, final double center, final double width,
+            final double amplitude, final float[] samples, final int count, final double start, final double step,
+            final Color color) {
         if (count <= 1) {
             return;
         }
 
-        final var step = (double) this.displayFrames / width;
-        final var steps = Math.max((int) Math.ceil(step) + 1, 2);
+        final var steps = Math.max((int) Math.ceil(step), 2);
 
-        graphics.setStroke(color);
-
+        graphics.beginPath();
+        graphics.moveTo(0, center - interpolate(samples, count, start) * amplitude);
         for (var column = 0; column < width; column++) {
-            final var from = start + column * step;
-
             var min = Float.MAX_VALUE;
             var max = -Float.MAX_VALUE;
-            for (var sub = 0; sub <= steps; sub++) {
-                final var value = interpolate(samples, count, from + step * sub / steps);
-                min = Math.min(min, value);
-                max = Math.max(max, value);
+            var minAt = 0;
+            var maxAt = 0;
+            for (var sub = 1; sub <= steps; sub++) {
+                final var value = interpolate(samples, count, start + (column + (double) sub / steps) * step);
+                if (value < min) {
+                    min = value;
+                    minAt = sub;
+                }
+                if (value > max) {
+                    max = value;
+                    maxAt = sub;
+                }
             }
 
-            strokeVerticalLine(graphics, column, center - max * scale, center - min * scale);
+            final var minX = column + (double) minAt / steps;
+            final var maxX = column + (double) maxAt / steps;
+            if (minAt < maxAt) {
+                graphics.lineTo(minX, center - min * amplitude);
+            }
+            graphics.lineTo(maxX, center - max * amplitude);
+            if (minAt > maxAt) {
+                graphics.lineTo(minX, center - min * amplitude);
+            }
         }
+
+        graphics.setLineJoin(StrokeLineJoin.BEVEL);
+        graphics.setStroke(toShine(color));
+        graphics.setLineWidth(SHINE_WIDTH);
+        graphics.stroke();
+        graphics.setStroke(color);
+        graphics.setLineWidth(CURVE_WIDTH);
+        graphics.stroke();
     }
 }

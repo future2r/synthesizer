@@ -13,7 +13,7 @@ package name.ulbricht.synthesizer.audio;
 public final class WaveformBuffer {
 
     /// Number of frames the buffer holds per channel. A power of two, so the index wraps with a mask.
-    private static final int CAPACITY = 4096;
+    private static final int CAPACITY = 16384;
 
     /// Mask that wraps an index into the buffer.
     private static final int MASK = CAPACITY - 1;

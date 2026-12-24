@@ -1,11 +1,11 @@
 package name.ulbricht.synthesizer.view;
 
+import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.paint.Color;
 import javafx.scene.text.TextAlignment;
 
-/// Draws every partial that currently sounds as a line at its own frequency, within the range of human
-/// hearing from 20 Hz to 20 kHz.
+/// Draws every partial that currently sounds as a line at its own frequency, over the ten octaves
+/// up to 16 kHz.
 ///
 /// The picture is not computed from the output but read from the synthesizer itself, which knows the
 /// frequency and the level of every partial exactly. A transform of the output could not show the same:
@@ -13,26 +13,23 @@ import javafx.scene.text.TextAlignment;
 /// upper partials of a piano exist.
 public final class SpectrumView extends CanvasView {
 
-    /// Lowest frequency shown, in Hertz.
-    private static final double MIN_FREQUENCY = 20;
-
     /// Highest frequency shown, in Hertz.
-    private static final double MAX_FREQUENCY = 20000;
+    private static final double MAX_FREQUENCY = 16000;
 
-    /// Frequencies in Hertz that carry a grid line and a label.
-    private static final double[] GRID_FREQUENCIES = { 100, 1000, 10000 };
+    /// Lowest frequency shown, in Hertz, which makes a column of the grid an octave.
+    private static final double MIN_FREQUENCY = MAX_FREQUENCY / (1 << COLUMNS);
 
-    /// Distance between two grid lines of the level scale, in decibels.
-    private static final double GRID_DECIBELS = 12;
+    /// Number of columns and rows between two labels.
+    private static final int LABEL_DISTANCE = 2;
 
     /// Width of the line drawn for a partial.
     private static final double PARTIAL_WIDTH = 2;
 
-    /// Distance of a label from the edge of the area.
-    private static final double LABEL_MARGIN = 4;
+    /// Width of the shine around it.
+    private static final double SHINE_WIDTH = 6;
 
-    /// Number of semitones an octave is divided into, which is how many hues the partials use.
-    private static final int SEMITONES_PER_OCTAVE = 12;
+    /// Distance of a label from the left edge of the grid.
+    private static final double LABEL_MARGIN = 5;
 
     private MainViewModel viewModel;
 
@@ -42,6 +39,8 @@ public final class SpectrumView extends CanvasView {
 
     /// Creates a new spectrum view.
     public SpectrumView() {
+        super(LABELED_MARGIN, true);
+
         // A public constructor without arguments is required, because the FXML loader creates the view
     }
 
@@ -59,7 +58,7 @@ public final class SpectrumView extends CanvasView {
 
     /// Converts a frequency into a position across the area.
     ///
-    /// The scale is logarithmic, so every octave takes the same space. A linear one would push the
+    /// The scale is logarithmic, so every octave takes a column of the grid. A linear one would push the
     /// lowest five octaves of the keyboard into the leftmost tenth of the width.
     ///
     /// @param frequency the frequency in Hertz
@@ -80,16 +79,12 @@ public final class SpectrumView extends CanvasView {
     }
 
     @Override
-    protected void draw(final GraphicsContext graphics, final double width, final double height) {
-        drawGrid(graphics, width, height);
-
+    protected void drawTraces(final GraphicsContext graphics, final double width, final double height) {
         if (this.viewModel == null) {
             return;
         }
 
         final var count = this.viewModel.readSpectrum(this.notes, this.frequencies, this.levels);
-
-        graphics.setLineWidth(PARTIAL_WIDTH);
 
         for (var index = 0; index < count; index++) {
             final var frequency = this.frequencies[index];
@@ -102,56 +97,32 @@ public final class SpectrumView extends CanvasView {
                 continue;
             }
 
-            graphics.setStroke(toColor(this.notes[index]));
-            strokeVerticalLine(graphics, toX(frequency, width), y, height);
-        }
-
-        graphics.setLineWidth(1);
-    }
-
-    /// Draws the grid of both scales together with their labels.
-    ///
-    /// @param graphics the graphics to draw on
-    /// @param width    the width of the area
-    /// @param height   the height of the area
-    private static void drawGrid(final GraphicsContext graphics, final double width, final double height) {
-        graphics.setLineWidth(1);
-
-        for (final var frequency : GRID_FREQUENCIES) {
             final var x = toX(frequency, width);
-
-            graphics.setStroke(GRID_COLOR);
-            strokeVerticalLine(graphics, x, 0, height);
-
-            graphics.setFill(LABEL_COLOR);
-            graphics.setTextAlign(TextAlignment.CENTER);
-            graphics.fillText(toFrequencyLabel(frequency), x, height - LABEL_MARGIN);
-        }
-
-        graphics.setTextAlign(TextAlignment.LEFT);
-
-        for (var decibels = 0d; decibels > FLOOR_DECIBELS; decibels -= GRID_DECIBELS) {
-            final var y = Math.floor(decibels / FLOOR_DECIBELS * height) + 0.5;
-
-            graphics.setStroke(GRID_COLOR);
-            graphics.strokeLine(0, y, width, y);
-
-            graphics.setFill(LABEL_COLOR);
-            // Below its line, because the line at full scale runs along the upper edge
-            graphics.fillText("%.0f dB".formatted(decibels), LABEL_MARGIN, y + graphics.getFont().getSize());
+            final var color = toNoteColor(this.notes[index]);
+            graphics.setStroke(toShine(color));
+            graphics.setLineWidth(SHINE_WIDTH);
+            strokeVerticalLine(graphics, x, y, height);
+            graphics.setStroke(color);
+            graphics.setLineWidth(PARTIAL_WIDTH);
+            strokeVerticalLine(graphics, x, y, height);
         }
     }
 
-    /// Returns the color the partials of a note are drawn in.
-    ///
-    /// The hue follows the pitch class, so all octaves of one note share a color and the partials of a
-    /// chord stay distinguishable.
-    ///
-    /// @param note the MIDI note number
-    /// @return the color
-    private static Color toColor(final int note) {
-        final var hue = Math.floorMod(note, SEMITONES_PER_OCTAVE) * (360.0 / SEMITONES_PER_OCTAVE);
-        return Color.hsb(hue, 0.6, 1);
+    @Override
+    protected void drawScale(final GraphicsContext graphics, final double width, final double height) {
+        for (var column = LABEL_DISTANCE; column < COLUMNS; column += LABEL_DISTANCE) {
+            drawLabelBelow(graphics, toFrequencyLabel(MIN_FREQUENCY * (1 << column)), column * width / COLUMNS, height,
+                    TextAlignment.CENTER);
+        }
+        drawLabelBelow(graphics, toFrequencyLabel(MAX_FREQUENCY) + " Hz", width, height, TextAlignment.RIGHT);
+
+        graphics.setTextAlign(TextAlignment.RIGHT);
+        graphics.setTextBaseline(VPos.TOP);
+        graphics.fillText("dB", -LABEL_MARGIN, 0);
+        graphics.setTextBaseline(VPos.CENTER);
+        for (var row = LABEL_DISTANCE; row < ROWS; row += LABEL_DISTANCE) {
+            graphics.fillText("%.0f".formatted(FLOOR_DECIBELS * row / ROWS), -LABEL_MARGIN, row * height / ROWS);
+        }
     }
 
     /// Returns the label of a frequency on the grid.
@@ -159,10 +130,6 @@ public final class SpectrumView extends CanvasView {
     /// @param frequency the frequency in Hertz
     /// @return the label
     private static String toFrequencyLabel(final double frequency) {
-        if (frequency >= 1000) {
-            return "%.0f kHz".formatted(frequency / 1000);
-        }
-
-        return "%.0f Hz".formatted(frequency);
+        return frequency >= 1000 ? "%.0fk".formatted(frequency / 1000) : "%.0f".formatted(frequency);
     }
 }

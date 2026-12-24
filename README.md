@@ -2,16 +2,16 @@
 
 Polyphonic additive synthesizer with Java 27 and JavaFX 27, built with FXML and the MVVM pattern.
 
-![Synthesizer: a C major chord on the organ, three screens with its partials, waveform and instrument sheet above the knobs and the keyboard with the four pressed keys](docs/screenshot.png)
+![Synthesizer: a C major chord on the organ, three screens with its partials, waveform and instrument sheet above the display, the wheels and the knobs, and the keyboard with the four pressed keys](docs/screenshot.png)
 
 The window looks like the front panel of a synthesizer: three screens on which the sound can be watched,
-below them the settings as displays, knobs and a switch, and at the bottom the full keyboard of a piano.
+below them a display with two endless wheels, knobs and a switch for the settings, and at the bottom the full keyboard of a piano.
 Notes are played with the mouse or, on a device that supports it, with several fingers at once. The sound is not played from files: the application renders every
 note itself and continuously feeds small blocks of samples to the audio system.
 
 **Current state:** all 88 keys can be played, up to 16 notes sound at the same time. Fourteen
 instruments are available, from an organ over a piano to a church bell. Instrument, volume, balance,
-concert pitch and the key labels can be set. Three views show the partials that sound, the waveform
+concert pitch and the key names can be set. Three views show the partials that sound, the waveform
 that leaves the synthesizer, and what the selected instrument is made of. Instead of its own sound, the
 keyboard can play a MIDI device, such as the synthesizer of the operating system or the one built into
 Java, with the 128 sounds of General MIDI.
@@ -59,20 +59,22 @@ The picture at the top of this file is rendered without a window and without pla
 | Click a key | Plays its note until the button is released |
 | Drag across the keyboard | Glissando, the note follows the key under the pointer |
 | Touch with several fingers | Plays a chord, every finger holds its own note; a key held by several fingers sounds until the last one leaves it |
-| Sound source | The buttons beside the display step through the additive synthesis of this application and the MIDI devices of the system; the source is switched once the display has rested for a moment |
-| Instrument | The buttons beside the display step through the items, repeatedly while held: one of fourteen instruments, or one of the 128 General MIDI programs of a MIDI device |
+| Sound source wheel | Turns through the additive synthesis of this application and the MIDI devices of the system; the source is switched once the wheel has rested for a moment |
+| Instrument wheel | Turns through the fourteen instruments, or through the 128 General MIDI programs of a MIDI device; turned quickly, it skips some of the programs |
+| Turn a wheel | Circle around its center with the mouse or a finger; the mouse wheel and the arrow keys turn it by single steps, the page keys turn the instrument wheel by 8, the size of a General MIDI group |
 | Volume | Knob from 0 % to 100 % |
 | Balance | Knob from fully left to fully right, snaps to the center |
 | Concert pitch | Rotary switch for the frequency of A4 from 415 Hz to 443 Hz |
 | Drag a knob up or to the right | Turns it clockwise, down or to the left turns it back; the mouse wheel and the arrow keys turn it in steps |
-| Show key labels | Writes the name of the note on every key |
+| Key names | Push button, writes the name of the note on every key; its light shows whether it is on |
+| Full screen | Push button, fills the screen with the instrument; F11 does the same, and Escape ends it as well |
 
 Instrument and concert pitch apply to the notes played from then on. Notes that are already sounding
 keep the sound and the frequency they started with, just as a string that is already vibrating does
 not change when the instrument is retuned.
 
 The settings are stored in the user preferences (`java.util.prefs`, node `name/ulbricht/synthesizer`) when
-the application is closed, and restored at the next start.
+the application is closed, and restored at the next start. The full screen is not one of them: the application always starts in a window.
 
 Knobs and buttons can be used with one finger while others hold keys.
 
@@ -113,11 +115,16 @@ once and keeps it until the last of them has left.
 
 Each of the three screens above the settings shows one view of the sound. Partials and waveform are redrawn with
 every frame, the instrument sheet only when another instrument is selected. While a MIDI device plays, the
-screens are dark.
+screens show [what is played and sent](#playing-a-midi-device) instead.
 
-**Partials** shows every partial that currently sounds as a line at its own frequency, within the range
-of human hearing from 20 Hz to 20 kHz. The picture is not computed from the output but read from the synthesizer, which knows the frequency and the level of
-every partial exactly. A transform of the output could not show the same thing: at 48 kHz a 2048 point
+All three screens share a grid of ten columns and eight rows. The labels stand in the margins around it, so
+no line crosses them. Partials and waveform **glow after** like the phosphor of a tube: instead of being
+cleared, the picture is darkened a little before the next one is drawn, by an amount that follows from the
+time passed and not from the number of pictures.
+
+**Partials** shows every partial that currently sounds as a line at its own frequency, over the
+ten octaves up to 16 kHz. The picture is not computed from the output but read from the synthesizer, which knows the
+frequency and the level of every partial exactly. A transform of the output could not show the same thing: at 48 kHz a 2048 point
 transform has bins 23.4 Hz apart, while the partials of the lowest key are 27.5 Hz apart, so they
 cannot be told apart. Bins fine enough for that need a window of 170 ms, and the sixteenth partial of
 a piano has a decay time of 78 ms - it is gone before the window is full. The time-frequency trade-off
@@ -127,9 +134,10 @@ The other side of that coin: a picture drawn from the model cannot show aliasing
 no partial above half the sample rate. Only a transform of the output could, and that is what it would
 be needed for if the instruments ever stopped being sums of sines.
 
-Both scales are logarithmic. Frequency, because every octave should take the same space - linear would
+Both scales are logarithmic. Frequency, because every octave should take the same space, a column of the grid - linear would
 push the lowest five octaves into the leftmost tenth of the width. Level, because a partial at an
-amplitude of 0.05 would otherwise be a pixel above the axis. The second one has a side effect that
+amplitude of 0.05 would otherwise be a pixel above the axis. A row of the grid is 6 dB, the half of an
+amplitude, and the scale ends at -48 dB. The second one has a side effect that
 turns out to be the real gain: an exponential decay becomes an even slide, so a decay time can be read
 straight off the picture. The hue of a partial follows the pitch class of its note, so all octaves of one note share
 a color and the partials of a chord stay apart.
@@ -141,12 +149,19 @@ column shows the minimum and the maximum of the signal across it, sampled at fra
 keep their distance to the trigger. Without the trigger the curve would jump across the area with every
 frame, because the frame rate is not synchronized with the sound.
 
+The time shown follows the lowest partial that sounds: a column of the grid covers the smallest step of the
+series 1, 2, 5, 10 with which the picture holds at least two and a half periods. That is 10 ms for the lowest key
+and 1 ms for the middle C, so a low note shows whole periods and a high one more than a dense band. The value is
+shown below the grid.
+
 **Instrument** needs no audio at all - everything in it follows from the partials of the selected
-instrument. The upper panel is one bar per partial over its ratio to the fundamental, the lower one a
-curve per partial showing how its amplitude falls over time. On a scale of decibels an exponential decay
-is a straight line, so a rule like `5 s / n^1.5` shows up as a fan and a partial that does not fade as a
-horizontal line. That is the whole difference between an organ and a piano in one picture, which makes
-this the view to tune the numbers in.
+instrument. The upper half is one bar per partial over its ratio to the fundamental, with the
+ratio below it: 2 is an octave above the note played. The partials of an organ are whole multiples, the ones of a
+bell are not. A piano string is stiff and its partials lie slightly higher, but they are numbered as multiples. The
+lower half is the course of a note, the sum of its partials from the key going down until the sound has died away.
+A dashed line marks the moment the key is released. An organ stays level until then, while a piano has lost most of its
+sound long before. That is the whole difference between the two in one picture, which makes this the view to tune
+the numbers in.
 
 ### Getting the Data out of the Render Loop
 
@@ -154,9 +169,9 @@ Two mechanisms, because there are two kinds of data, and neither may block the a
 
 `WaveformBuffer` carries a stream of samples. The writer appends without any memory barrier and makes
 the whole block visible with a single volatile write at the end, so the cost in the render loop is one
-store per block instead of one per sample. Its 4096 frames per channel are enough even for the lowest
-note: at the lowest concert pitch A0 sits at 25.9 Hz, so a full period of look-back is 1851 frames, plus
-a 20 ms window of 960 frames.
+store per block instead of one per sample. Its 16384 frames per channel are enough even for the
+lowest sound: at the lowest concert pitch A0 sits at 25.9 Hz and the lowest partial of the bell an octave below, so a
+full period of look-back is 3702 frames, plus a window of up to 200 ms or 9600 frames.
 
 `SpectrumSnapshot` carries a picture of a state rather than a stream, and that changes what it takes. A
 single buffer would tear, because the writer overwrites the same places every block and the display
@@ -287,8 +302,17 @@ A MIDI device offers no standard way to retune A4, so the concert pitch bends th
 the additive synthesis, the bend reaches the notes that already sound as well.
 
 The device plays on its own audio output, so its sound never passes through the application. The
-partials, the waveform and the instrument sheet would stay empty; the screens are dark while a MIDI device
-plays. The delay between a key and its sound is the device's own: Gervill buffers about 120 ms when it
+screens therefore show what the application does know, under the names printed in a second color:
+
+* **Note history** in place of the partials: the keys of the last five seconds, moving to the left. A bar is as
+  long as its key was held, not as long as its note sounded.
+* **Notes** in place of the waveform: the notes held on a grand staff, with the name of the chord they make up.
+  Triads and seventh chords are recognized in every inversion; a slash precedes the lowest note if it is not the
+  root. Very low and very high notes are written one or two octaves closer to the middle, marked with 8vb, 15mb, 8va or 15ma.
+* **Instrument** keeps its name: the eight programs of the General MIDI group around the selected one, and the
+  values sent for volume, balance and concert pitch.
+
+The delay between a key and its sound is the device's own: Gervill buffers about 120 ms when it
 opens its line itself, and the Windows synthesizer is known for a similar delay. Gervill could render
 into the line of this application instead, with the delay of the additive synthesis, but only through
 `com.sun.media.sound.AudioSynthesizer`, which `java.desktop` does not export.
@@ -396,6 +420,7 @@ The project is organized as a single-module Maven project:
     * `ConcertPitch` - The pitch the keyboard is tuned to, given as the frequency of A4
     * `MidiOutput` - Plays the notes on a MIDI device and sends it the settings
     * `MidiProgram` - One of the 128 sounds of General MIDI
+    * `Chord` - Finds the chord some notes make up
 * `src/main/java/name/ulbricht/synthesizer/view/` - JavaFX views following the MVVM pattern
     * `MainView` - Loads the view from FXML and hands the loader back
     * `MainViewController` - Binds the controls to the view model
@@ -405,12 +430,17 @@ The project is organized as a single-module Maven project:
     * `KeyboardView` - The 88 keys, their layout and the handling of mouse and touch
     * `KeyView` - One key
     * `Knob` - A slider in the shape of a knob, turned with mouse, wheel, touch or keys; `KnobSkin` draws it
-    * `SelectionDisplay` - A display with two buttons to step through a list of items
-    * `WindowFocus` - Tells `Knob` and `SelectionDisplay` to let go when the window loses the focus
-    * `CanvasView` - Base of the views drawing on a canvas, including the scale of decibels
+    * `EndlessWheel` - A wheel without an end that reports its steps, turned with mouse, touch, mouse wheel or keys
+    * `TextDisplay` - The display showing the sound source and the instrument
+    * `PushSwitch` - A push button that switches something on and off, with a light showing the state
+    * `ScrollNotches` - Counts the notches of the mouse wheel for `Knob` and `EndlessWheel`
+    * `WindowFocus` - Tells `Knob`, `EndlessWheel` and `PushSwitch` to let go when the window loses the focus
+    * `CanvasView` - Base of the views drawing on a canvas, with the grid, the glow and the scale of decibels
     * `SpectrumView` - Every sounding partial as a line at its own frequency
     * `ScopeView` - The waveform of both channels, triggered so it stands still
-    * `InstrumentView` - Amplitudes and decay curves of the selected instrument
+    * `InstrumentView` - Partials of the selected instrument and the course of a note
+    * `NoteHistoryView`, `NotationView`, `MidiChannelView` - What the screens show while a MIDI device plays
+    * `NoteHistory` - The keys played on the MIDI device in the last seconds
 * `src/main/resources/name/ulbricht/synthesizer/` - View definition, style sheet and translations, and the
   window icons in `icons/`, generated
 * `src/test/java/` - JUnit tests; none of them needs an audio device or a display.
