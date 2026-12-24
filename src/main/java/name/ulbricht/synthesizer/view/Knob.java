@@ -1,5 +1,7 @@
 package name.ulbricht.synthesizer.view;
 
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.control.Skin;
 import javafx.scene.control.Slider;
 import javafx.scene.input.KeyEvent;
@@ -7,6 +9,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TouchEvent;
+import javafx.util.StringConverter;
 
 /// A rotary knob, turned with the mouse, the wheel, a finger or the arrow keys.
 ///
@@ -20,26 +23,19 @@ public final class Knob extends Slider {
     /// Distance in pixels the pointer is dragged to turn the knob through its whole range.
     private static final double DRAG_DISTANCE = 200;
 
-    /// Distance the wheel reports for one notch, unless the system is set to another one.
-    private static final double WHEEL_NOTCH = 40;
-
-    /// Tolerance for the rounding errors of the distance, in notches.
-    private static final double NOTCH_TOLERANCE = 1e-6;
-
-    /// Whether the scroll distances are independent of the scale of the display.
-    private static final boolean UNSCALED_SCROLLING = System.getProperty("os.name", "").startsWith("Mac");
-
     /// Identifier of the pointer while the mouse turns the knob; touch points are numbered from 1.
     private static final int MOUSE = 0;
 
     /// Identifier of the pointer while nothing turns the knob.
     private static final int NONE = -1;
 
+    private final ObjectProperty<StringConverter<Double>> nameFormatter = new SimpleObjectProperty<>(this,
+            "nameFormatter");
+
+    private final ScrollNotches notches = new ScrollNotches();
     private int pointer = NONE;
     private double startPosition;
     private double startValue;
-    /// The part of a notch the wheel has been turned without reaching the next step.
-    private double scrolled;
 
     /// Creates a knob.
     public Knob() {
@@ -57,6 +53,23 @@ public final class Knob extends Slider {
         addEventHandler(KeyEvent.KEY_PRESSED, this::onKeyPressed);
 
         WindowFocus.onLost(this, () -> this.pointer = NONE);
+    }
+
+    /// {@return the property for what returns the name printed beside the label of a tick, `null` for no names}
+    public ObjectProperty<StringConverter<Double>> nameFormatterProperty() {
+        return this.nameFormatter;
+    }
+
+    /// {@return what returns the name printed beside the label of a tick, or `null` if there are no names}
+    public StringConverter<Double> getNameFormatter() {
+        return nameFormatterProperty().get();
+    }
+
+    /// Sets what returns the name printed beside the label of a tick.
+    ///
+    /// @param nameFormatter the converter, or `null` for no names
+    public void setNameFormatter(final StringConverter<Double> nameFormatter) {
+        nameFormatterProperty().set(nameFormatter);
     }
 
     @Override
@@ -164,38 +177,15 @@ public final class Knob extends Slider {
     ///
     /// @param event the scroll event
     private void onScroll(final ScrollEvent event) {
+        final var turned = this.notches.take(event, this);
+        for (var count = 0; count < Math.abs(turned); count++) {
+            if (turned > 0) {
+                increment();
+            } else {
+                decrement();
+            }
+        }
         event.consume();
-
-        // A finger on the screen scrolls as well, but it already turns the knob
-        if (event.isDirect() || event.isInertia()) {
-            return;
-        }
-
-        // A touch pad reports many small distances instead of whole notches
-        final var window = getScene().getWindow();
-        this.scrolled += toNotches(event, UNSCALED_SCROLLING || window == null ? 1 : window.getOutputScaleY());
-        while (this.scrolled >= 1 - NOTCH_TOLERANCE) {
-            this.scrolled -= 1;
-            increment();
-        }
-        while (this.scrolled <= -1 + NOTCH_TOLERANCE) {
-            this.scrolled += 1;
-            decrement();
-        }
-    }
-
-    /// Converts the distance of a scroll event into notches of the wheel.
-    ///
-    /// JavaFX divides the distance by the scale of the display and multiplies it by the number of lines the
-    /// system is set to scroll per notch. Neither may change how far a notch turns the knob.
-    ///
-    /// @param event the scroll event
-    /// @param scale the scale the distance has been divided by
-    /// @return the number of notches, negative if the wheel is turned down
-    static double toNotches(final ScrollEvent event, final double scale) {
-        final var byLines = event.getTextDeltaYUnits() == ScrollEvent.VerticalTextScrollUnits.LINES
-                && event.getMultiplierY() > 0;
-        return event.getDeltaY() * scale / (byLines ? event.getMultiplierY() : WHEEL_NOTCH);
     }
 
     /// Handles a key, with the same keys as a slider.

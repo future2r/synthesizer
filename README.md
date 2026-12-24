@@ -2,10 +2,10 @@
 
 Polyphonic additive synthesizer with Java 27 and JavaFX 27, built with FXML and the MVVM pattern.
 
-![Synthesizer: a C major chord on the organ, three screens with its partials, waveform and instrument sheet above the knobs and the keyboard with the four pressed keys](docs/screenshot.png)
+![Synthesizer: a C major chord on the organ, three screens with its partials, waveform and instrument sheet above the display, the wheels and the knobs, and the keyboard with the four pressed keys](docs/screenshot.png)
 
 The window looks like the front panel of a synthesizer: three screens on which the sound can be watched,
-below them the settings as displays, knobs and a switch, and at the bottom the full keyboard of a piano.
+below them a display with two endless wheels, knobs and a switch for the settings, and at the bottom the full keyboard of a piano.
 Notes are played with the mouse or, on a device that supports it, with several fingers at once. The sound is not played from files: the application renders every
 note itself and continuously feeds small blocks of samples to the audio system.
 
@@ -59,8 +59,9 @@ The picture at the top of this file is rendered without a window and without pla
 | Click a key | Plays its note until the button is released |
 | Drag across the keyboard | Glissando, the note follows the key under the pointer |
 | Touch with several fingers | Plays a chord, every finger holds its own note; a key held by several fingers sounds until the last one leaves it |
-| Sound source | The buttons beside the display step through the additive synthesis of this application and the MIDI devices of the system; the source is switched once the display has rested for a moment |
-| Instrument | The buttons beside the display step through the items, repeatedly while held: one of fourteen instruments, or one of the 128 General MIDI programs of a MIDI device |
+| Sound source wheel | Turns through the additive synthesis of this application and the MIDI devices of the system; the source is switched once the wheel has rested for a moment |
+| Instrument wheel | Turns through the fourteen instruments, or through the 128 General MIDI programs of a MIDI device; turned quickly, it skips some of the programs |
+| Turn a wheel | Circle around its center with the mouse or a finger; the mouse wheel and the arrow keys turn it by single steps, the page keys turn the instrument wheel by 8, the size of a General MIDI group |
 | Volume | Knob from 0 % to 100 % |
 | Balance | Knob from fully left to fully right, snaps to the center |
 | Concert pitch | Rotary switch for the frequency of A4 from 415 Hz to 443 Hz |
@@ -405,8 +406,10 @@ The project is organized as a single-module Maven project:
     * `KeyboardView` - The 88 keys, their layout and the handling of mouse and touch
     * `KeyView` - One key
     * `Knob` - A slider in the shape of a knob, turned with mouse, wheel, touch or keys; `KnobSkin` draws it
-    * `SelectionDisplay` - A display with two buttons to step through a list of items
-    * `WindowFocus` - Tells `Knob` and `SelectionDisplay` to let go when the window loses the focus
+    * `EndlessWheel` - A wheel without an end that reports its steps, turned with mouse, touch, mouse wheel or keys
+    * `TextDisplay` - The display showing the sound source and the instrument
+    * `ScrollNotches` - Counts the notches of the mouse wheel for `Knob` and `EndlessWheel`
+    * `WindowFocus` - Tells `Knob` and `EndlessWheel` to let go when the window loses the focus
     * `CanvasView` - Base of the views drawing on a canvas, including the scale of decibels
     * `SpectrumView` - Every sounding partial as a line at its own frequency
     * `ScopeView` - The waveform of both channels, triggered so it stands still

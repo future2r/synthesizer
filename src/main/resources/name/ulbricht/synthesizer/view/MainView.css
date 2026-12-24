@@ -41,75 +41,67 @@
 }
 
 .controls {
-    -fx-padding: 6px 16px 10px 16px;
-    -fx-spacing: 10px;
+    -fx-padding: 4px 12px 8px 12px;
+    -fx-hgap: 8px;
+    -fx-vgap: 2px;
     -fx-alignment: center;
 }
 
-.selections {
-    -fx-spacing: 8px;
-    -fx-min-width: 320px;
-    -fx-max-width: 460px;
+/* Has the center at the height of the one of a knob */
+.control {
+    -fx-min-height: 96px;
+    -fx-pref-height: 96px;
+    -fx-max-height: 96px;
 }
 
-.setting {
-    -fx-spacing: 3px;
-}
-
-.knob-setting {
-    -fx-alignment: top-center;
-    -fx-min-width: 144px;
-}
-
-/* A display between two buttons, large enough for a finger */
-.selection-display {
-    -fx-background-color: transparent;
-    -fx-max-width: 460px;
-    -fx-min-height: 46px;
-    -fx-pref-height: 46px;
-}
-
-.selection-display > .text-field {
+.text-display {
     -fx-background-color: #5b5e55, #0f130d, #a9c25a;
-    -fx-background-insets: 0, 1px, 4px;
-    -fx-background-radius: 5px, 4px, 2px;
-    -fx-text-fill: #1d2608;
+    -fx-background-insets: 0, 1px, 6px;
+    -fx-background-radius: 6px, 5px, 2px;
+    -fx-padding: 10px 12px 10px 14px;
+    -fx-min-width: 230px;
+    -fx-max-width: 420px;
+    -fx-min-height: 76px;
+    -fx-max-height: 76px;
+}
+
+.text-display .upper-line {
+    -fx-fill: #1d2608;
     -fx-font-family: "monospace";
-    -fx-font-size: 14px;
-    -fx-alignment: center;
-    -fx-highlight-fill: transparent;
-    -fx-highlight-text-fill: #1d2608;
-    -fx-cursor: default;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
 }
 
-.selection-display:focused > .text-field {
-    -fx-background-color: -panel-accent, #0f130d, #a9c25a;
-    -fx-background-insets: 0, 2px, 4px;
+.text-display .lower-line {
+    -fx-fill: #1d2608;
+    -fx-font-family: "monospace";
+    -fx-font-weight: bold;
+    -fx-font-size: 18px;
 }
 
-.selection-display > .increment-arrow-button,
-.selection-display > .decrement-arrow-button {
-    -fx-background-color: #111111, linear-gradient(to bottom, #5a5e63, #43464a);
+.endless-wheel > .rim {
+    -fx-background-color: #0c0c0c;
+    -fx-background-radius: 50%;
+}
+
+.endless-wheel:focused > .rim {
+    -fx-background-color: -panel-accent;
+}
+
+.endless-wheel > .disc {
+    -fx-background-color: radial-gradient(center 40% 30%, radius 80%, #56595d, #25272a);
+    -fx-background-radius: 50%;
+}
+
+.endless-wheel .groove {
+    -fx-stroke: #0c0c0c;
+    -fx-stroke-width: 1.2px;
+}
+
+.endless-wheel .dent {
+    -fx-background-color: #1b1c1e, linear-gradient(to bottom, #121314, #4a4d51);
     -fx-background-insets: 0, 1px;
-    -fx-background-radius: 5px, 4px;
-    -fx-padding: 0 19px 0 19px;
-}
-
-.selection-display > .increment-arrow-button:hover,
-.selection-display > .decrement-arrow-button:hover {
-    -fx-background-color: #111111, linear-gradient(to bottom, #6a6e74, #505459);
-}
-
-.selection-display > .increment-arrow-button:held,
-.selection-display > .decrement-arrow-button:held {
-    -fx-background-color: #111111, #35383b;
-}
-
-.selection-display > .increment-arrow-button > .increment-arrow,
-.selection-display > .decrement-arrow-button > .decrement-arrow {
-    -fx-background-color: -panel-text;
-    -fx-background-insets: 0;
-    -fx-padding: 7px 5px 7px 5px;
+    -fx-background-radius: 50%;
 }
 
 .knob > .dial {
@@ -134,15 +126,15 @@
 }
 
 .knob > .tick-label {
+    -fx-text-alignment: center;
     -fx-fill: -panel-text;
     -fx-font-size: 11px;
 }
 
 /* A check box that looks like a sliding switch; the padding makes it large enough for a finger */
 .toggle-switch {
-    -fx-text-fill: -panel-text;
-    -fx-padding: 12px 0 12px 0;
-    -fx-label-padding: 0 0 0 8px;
+    -fx-padding: 12px;
+    -fx-label-padding: 0;
 }
 
 .toggle-switch > .box {
