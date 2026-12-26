@@ -1,11 +1,11 @@
 # Synthesizer
 
 Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio output through
-`javax.sound.sampled`. Features, usage and the design of the sound engine: `README.md`.
+`javax.sound.sampled`. Design of the sound engine: `README.md`.
 
 ## Build
 
-- Maven Wrapper (Maven 3.10.3). Maven runs on JDK 27 (`JAVA_HOME`); compiling, tests, `exec:exec`,
+- Maven Wrapper. Maven runs on JDK 27 (`JAVA_HOME`); compiling, tests, `exec:exec`,
   jlink and jpackage use the JDK 27 toolchain from `~/.m2/toolchains.xml`.
 - `mvnw verify`: compiles with `-Xlint:all -Werror`, runs Checkstyle (`config/checkstyle/checkstyle.xml`,
   also on test code), all tests, and javadoc with doclint on the main code (every public and
@@ -39,13 +39,7 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
 - MIDI devices (`MidiOutput`, selected through `SoundSource`) are reached only through the public
   `javax.sound.midi` API. Gervill's `com.sun.media.sound.AudioSynthesizer` would need `--add-exports`,
   which `maven.compiler.release` forbids, and the POM keeps `release`.
-- Packages: `audio` (sound engine, no JavaFX), `view` (FXML view `MainView.fxml`, `MainViewController`
-  binding the controls to `MainViewModel`, which owns the `Synthesizer` and holds the settings as
-  properties; canvas views for partials, waveform and instrument, and others in their place while a MIDI device plays, for
-  which there is no audio to show;
-  the controls `Knob`, `EndlessWheel`, `PushSwitch` and `TextDisplay`). Texts are in
-  `src/main/resources/name/ulbricht/synthesizer/i18n` (English and German); note names are part of
-  the translation.
+- `audio` does not know JavaFX. Texts are in English and German; note names are part of the translation.
 - Instruments are constants of `AdditiveInstrument`: a list of `Partial`s (ratio to the fundamental,
   amplitude, decay time) plus an `Envelope` (attack and release). A new one needs a message key in
   both bundles and must stay within `Voice.MAX_PARTIALS`; `MessagesTest` and `AdditiveInstrumentTest` check that.
