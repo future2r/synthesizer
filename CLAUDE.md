@@ -1,7 +1,7 @@
 # Synthesizer
 
 Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio output through
-`javax.sound.sampled`. Design of the sound engine: `README.md`.
+`javax.sound.sampled`. Design of the sound engine: Javadoc of the package `audio`.
 
 ## Build
 
@@ -22,6 +22,7 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
 - Run `mvnw verify` before every commit and commit only if it passes. Then review the diff for
   leftovers (debug output, commented-out code, missing tests).
 - Code, identifiers, Javadoc and all documentation are in English.
+- Documentation describes the current state briefly: no history, no user manual, nothing the code already says.
 - Doc comments are Markdown only (`///`, JEP 467); never write `/** */`.
 - Local variables use `var` wherever the type stays exactly the same (not with `null`, lambdas,
   array initializers, numeric widening or boxing).
@@ -38,11 +39,15 @@ Polyphonic additive synthesizer with Java 27 and JavaFX 27 (FXML, MVVM), audio o
   `mvnw compile exec:exec "-Djvm.options=--enable-native-access=javafx.graphics --dry-run"`.
 - MIDI devices (`MidiOutput`, selected through `SoundSource`) are reached only through the public
   `javax.sound.midi` API. Gervill's `com.sun.media.sound.AudioSynthesizer` would need `--add-exports`,
-  which `maven.compiler.release` forbids, and the POM keeps `release`.
+  which `maven.compiler.release` forbids, and the POM keeps `release`. The delay of a device (about 120 ms with Gervill)
+  is therefore its own.
+- When the sound source changes, the notes of the held keys are released on the old source. The additive synthesizer
+  keeps its audio output open meanwhile.
 - `audio` does not know JavaFX. Texts are in English and German; note names are part of the translation.
 - Instruments are constants of `AdditiveInstrument`: a list of `Partial`s (ratio to the fundamental,
   amplitude, decay time) plus an `Envelope` (attack and release). A new one needs a message key in
   both bundles and must stay within `Voice.MAX_PARTIALS`; `MessagesTest` and `AdditiveInstrumentTest` check that.
+  Everything is a sum of sines, so noise (breath, bow, hammer, cymbal) cannot be expressed.
 - The render loop (`Synthesizer`, `Voice`, `NoteQueue`, `WaveformBuffer`, `SpectrumSnapshot`) must
   not allocate, lock or block; data crosses threads only through the lock-free buffers.
 - Keys, knobs, wheels and switches must work by touch while other fingers hold keys. The system derives mouse events from the first
