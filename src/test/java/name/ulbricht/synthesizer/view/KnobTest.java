@@ -9,7 +9,6 @@ import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
-import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TouchEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -112,14 +111,13 @@ class KnobTest {
 
     @Test
     void rotarySwitchTakesItsPositionsOnly() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             this.knob.setMax(4);
             this.knob.setMajorTickUnit(1);
             this.knob.setMinorTickCount(0);
             this.knob.setBlockIncrement(1);
             this.knob.setSnapToTicks(true);
             this.knob.setValue(1);
-            return null;
         });
 
         // One position is 50 pixels away from the next
@@ -148,51 +146,33 @@ class KnobTest {
         // The headless platform never takes the focus from a window, so the window loses the scene instead.
         // The release of the first finger never arrives
         touch(TouchEvent.TOUCH_PRESSED, 1, 100);
-        HeadlessToolkit.call(() -> {
-            stage.setScene(new Scene(new StackPane()));
-            return null;
-        });
+        HeadlessToolkit.run(() -> stage.setScene(new Scene(new StackPane())));
         touch(TouchEvent.TOUCH_MOVED, 1, 0);
         assertEquals(0.5, this.knob.getValue(), 1e-9);
 
         touch(TouchEvent.TOUCH_PRESSED, 2, 100);
         touch(TouchEvent.TOUCH_MOVED, 2, 80);
         assertEquals(0.6, this.knob.getValue(), 1e-9);
-        HeadlessToolkit.call(() -> {
-            stage.hide();
-            return null;
-        });
+        HeadlessToolkit.run(() -> stage.hide());
     }
 
     private void mouse(final EventType<MouseEvent> type, final double x, final double y,
             final boolean fromTouch) throws Exception {
-        HeadlessToolkit.call(() -> {
-            PointerEvents.mouse(this.knob, type, x, y, fromTouch);
-            return null;
-        });
+        HeadlessToolkit.run(() -> PointerEvents.mouse(this.knob, type, x, y, fromTouch));
     }
 
     private void touch(final EventType<TouchEvent> type, final int id, final double y)
             throws Exception {
-        HeadlessToolkit.call(() -> {
-            PointerEvents.touch(this.knob, type, id, 100, y);
-            return null;
-        });
+        HeadlessToolkit.run(() -> PointerEvents.touch(this.knob, type, id, 100, y));
     }
 
     private void key(final KeyCode code) throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             Event.fireEvent(this.knob, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
-            return null;
         });
     }
 
     private void scroll(final double deltaY, final boolean direct) throws Exception {
-        HeadlessToolkit.call(() -> {
-            Event.fireEvent(this.knob, new ScrollEvent(ScrollEvent.SCROLL, 0, 0, 0, 0, false, false, false, false,
-                    direct, false, 0, deltaY, 0, deltaY, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
-                    ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
-            return null;
-        });
+        HeadlessToolkit.run(() -> PointerEvents.scroll(this.knob, deltaY, direct));
     }
 }

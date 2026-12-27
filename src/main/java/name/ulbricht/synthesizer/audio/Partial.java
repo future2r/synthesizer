@@ -123,30 +123,34 @@ public record Partial(double ratio, double amplitude, double decayTime) {
     /// @param partials the partials to scale
     /// @return the scaled partials
     public static List<Partial> normalized(final List<Partial> partials) {
+        final var peak = findPeak(partials);
+        if (peak <= 0) {
+            return partials;
+        }
+
+        return partials.stream()
+                .map(partial -> new Partial(partial.ratio(), partial.amplitude() / peak, partial.decayTime()))
+                .toList();
+    }
+
+    /// Returns the amplitude of the loudest moment of partials that do not fade.
+    ///
+    /// @param partials the partials
+    /// @return the amplitude, 0 if the partials are silent
+    private static double findPeak(final List<Partial> partials) {
         var peak = 0d;
 
         for (var step = 0; step < PEAK_PERIODS * PEAK_STEPS_PER_PERIOD; step++) {
             final var phase = 2 * Math.PI * step / PEAK_STEPS_PER_PERIOD;
 
             var value = 0d;
-            for (var index = 0; index < partials.size(); index++) {
-                final var partial = partials.get(index);
+            for (final var partial : partials) {
                 value += SineTable.sample(partial.ratio() * phase) * partial.amplitude();
             }
 
             peak = Math.max(peak, Math.abs(value));
         }
 
-        if (peak <= 0) {
-            return partials;
-        }
-
-        final var scaled = new ArrayList<Partial>(partials.size());
-        for (var index = 0; index < partials.size(); index++) {
-            final var partial = partials.get(index);
-            scaled.add(new Partial(partial.ratio(), partial.amplitude() / peak, partial.decayTime()));
-        }
-
-        return List.copyOf(scaled);
+        return peak;
     }
 }

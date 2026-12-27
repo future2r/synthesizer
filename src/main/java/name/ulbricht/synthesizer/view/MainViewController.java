@@ -11,6 +11,7 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.fxml.FXML;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Alert.AlertType;
 import javafx.scene.control.Label;
@@ -21,7 +22,6 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 import name.ulbricht.synthesizer.Messages;
-import name.ulbricht.synthesizer.audio.ConcertPitch;
 import name.ulbricht.synthesizer.audio.Instrument;
 import name.ulbricht.synthesizer.audio.MidiProgram;
 
@@ -129,9 +129,29 @@ public final class MainViewController {
     /// Called after the FXML fields have been injected.
     @FXML
     private void initialize() {
-        // Each label belongs to the control below it. The assignment cannot be made in the FXML file,
-        // because a reference there may only point at an element that has already been read, and the
-        // label is read before the control it describes.
+        assignLabels();
+
+        connectSoundSource();
+        connectInstrument();
+        connectConcertPitch();
+        connectVolume();
+        connectBalance();
+        this.showKeyLabelsSwitch.selectedProperty().bindBidirectional(this.viewModel.showKeyLabelsProperty());
+
+        this.keyboardView.setOnNoteOn(this.viewModel::noteOn);
+        this.keyboardView.setOnNoteOff(this.viewModel::noteOff);
+        this.viewModel.setOnMidiFailure(this::reportMidiFailure);
+
+        connectSynthesizerViews();
+        connectMidiViews();
+        this.redrawTimer.start();
+    }
+
+    /// Assigns each label to the control below it.
+    ///
+    /// This cannot be done in the FXML file, because a reference there may only point at an element that has
+    /// already been read, and the label is read before the control it describes.
+    private void assignLabels() {
         this.soundSourceLabel.setLabelFor(this.soundSourceWheel);
         this.instrumentLabel.setLabelFor(this.instrumentWheel);
         this.volumeLabel.setLabelFor(this.volumeKnob);
@@ -139,56 +159,6 @@ public final class MainViewController {
         this.concertPitchLabel.setLabelFor(this.concertPitchKnob);
         this.showKeyLabelsLabel.setLabelFor(this.showKeyLabelsSwitch);
         this.fullScreenLabel.setLabelFor(this.fullScreenSwitch);
-
-        connectSoundSource();
-        connectInstrument();
-
-        // The sound of a MIDI device cannot be watched, so the screens show what is played and sent instead
-        final var midi = this.viewModel.midiProperty();
-        this.spectrumView.visibleProperty().bind(midi.not());
-        this.scopeView.visibleProperty().bind(midi.not());
-        this.instrumentView.visibleProperty().bind(midi.not());
-        this.noteHistoryView.visibleProperty().bind(midi);
-        this.notationView.visibleProperty().bind(midi);
-        this.midiChannelView.visibleProperty().bind(midi);
-
-        this.viewModel.setOnMidiFailure(this::reportMidiFailure);
-
-        connectConcertPitch();
-
-        this.volumeKnob.setLabelFormatter(createVolumeFormatter());
-        this.volumeKnob.valueProperty().bindBidirectional(this.viewModel.volumeProperty());
-
-        this.balanceKnob.setLabelFormatter(createBalanceFormatter());
-        this.balanceKnob.valueProperty().bindBidirectional(this.viewModel.balanceProperty());
-
-        // Pull the balance to the exact center once it comes close, because hitting a single value of
-        // a continuous knob by hand is a matter of luck
-        this.balanceKnob.valueProperty().addListener((_, _, newValue) -> {
-            final var balance = newValue.doubleValue();
-            if (balance != 0 && Math.abs(balance) < BALANCE_SNAP) {
-                this.balanceKnob.setValue(0);
-            }
-        });
-
-        this.showKeyLabelsSwitch.selectedProperty().bindBidirectional(this.viewModel.showKeyLabelsProperty());
-
-        this.keyboardView.setOnNoteOn(this.viewModel::noteOn);
-        this.keyboardView.setOnNoteOff(this.viewModel::noteOff);
-
-        this.spectrumView.setViewModel(this.viewModel);
-        this.scopeView.setViewModel(this.viewModel);
-        this.noteHistoryView.setViewModel(this.viewModel);
-        this.notationView.setViewModel(this.viewModel);
-        this.midiChannelView.setViewModel(this.viewModel);
-
-        // The instrument sheet shows no movement, so it is drawn when its subject changes rather than
-        // once per frame
-        this.instrumentView.setInstrument(this.viewModel.getInstrument());
-        this.viewModel.instrumentProperty().addListener((_, _, newValue) -> this.instrumentView
-                .setInstrument(newValue));
-
-        this.redrawTimer.start();
     }
 
     /// Connects the wheel of the sound source, which takes effect only once it has come to rest.
@@ -248,19 +218,69 @@ public final class MainViewController {
         final var position = this.concertPitchKnob.valueProperty();
 
         this.concertPitchKnob.setMax(concertPitches.size() - 1.0);
-        this.concertPitchKnob.setLabelFormatter(createConcertPitchFormatter(concertPitches,
-                pitch -> "%.0f".formatted(pitch.getFrequency())));
-        this.concertPitchKnob.setNameFormatter(createConcertPitchFormatter(concertPitches,
-                pitch -> Messages.getString(pitch.getKey())));
+        this.concertPitchKnob.setLabelFormatter(createFormatter(
+                value -> "%.0f".formatted(getItemAt(concertPitches, value).getFrequency())));
+        this.concertPitchKnob.setNameFormatter(createFormatter(
+                value -> Messages.getString(getItemAt(concertPitches, value).getKey())));
 
         position.set(concertPitches.indexOf(selected.get()));
-        position.addListener((_, _, newValue) -> selected.set(concertPitches.get(
-                (int) Math.round(newValue.doubleValue()))));
+        position.addListener((_, _, newValue) -> selected.set(getItemAt(concertPitches, newValue.doubleValue())));
         selected.addListener((_, _, newValue) -> position.set(concertPitches.indexOf(newValue)));
 
         // The value of the knob is only the number of its position, so a screen reader is told its meaning
         this.concertPitchKnob.accessibleHelpProperty().bind(selected.map(pitch -> "%.0f Hz, %s".formatted(
                 pitch.getFrequency(), Messages.getString(pitch.getKey()))));
+    }
+
+    /// Connects the knob of the volume.
+    private void connectVolume() {
+        this.volumeKnob.setLabelFormatter(createFormatter(NumberFormat.getPercentInstance()::format));
+        this.volumeKnob.valueProperty().bindBidirectional(this.viewModel.volumeProperty());
+    }
+
+    /// Connects the knob of the balance.
+    private void connectBalance() {
+        this.balanceKnob.setLabelFormatter(createFormatter(MainViewController::toBalanceText));
+        this.balanceKnob.valueProperty().bindBidirectional(this.viewModel.balanceProperty());
+
+        // Pull the balance to the exact center once it comes close, because hitting a single value of
+        // a continuous knob by hand is a matter of luck
+        this.balanceKnob.valueProperty().addListener((_, _, newValue) -> {
+            final var balance = newValue.doubleValue();
+            if (balance != 0 && Math.abs(balance) < BALANCE_SNAP) {
+                this.balanceKnob.setValue(0);
+            }
+        });
+    }
+
+    /// Connects the views that show the sound of the additive synthesizer.
+    private void connectSynthesizerViews() {
+        final var additive = this.viewModel.midiProperty().not();
+        this.spectrumView.visibleProperty().bind(additive);
+        this.scopeView.visibleProperty().bind(additive);
+        this.instrumentView.visibleProperty().bind(additive);
+
+        this.spectrumView.setViewModel(this.viewModel);
+        this.scopeView.setViewModel(this.viewModel);
+
+        // The instrument sheet shows no movement, so it is drawn when its subject changes rather than
+        // once per frame
+        this.instrumentView.setInstrument(this.viewModel.getInstrument());
+        this.viewModel.instrumentProperty().addListener((_, _, newValue) -> this.instrumentView
+                .setInstrument(newValue));
+    }
+
+    /// Connects the views that show what is played on a MIDI device and sent to it, because its sound cannot be
+    /// watched.
+    private void connectMidiViews() {
+        final var midi = this.viewModel.midiProperty();
+        this.noteHistoryView.visibleProperty().bind(midi);
+        this.notationView.visibleProperty().bind(midi);
+        this.midiChannelView.visibleProperty().bind(midi);
+
+        this.noteHistoryView.setViewModel(this.viewModel);
+        this.notationView.setViewModel(this.viewModel);
+        this.midiChannelView.setViewModel(this.viewModel);
     }
 
     /// Connects the switch of the full screen with the window, which F11 switches as well.
@@ -277,8 +297,15 @@ public final class MainViewController {
         // The switch stays in sight and lit, so nobody has to be told how to get out
         stage.setFullScreenExitHint("");
 
-        // Not an accelerator, because that would switch again with every repetition of a key that is held
-        final var scene = stage.getScene();
+        connectFullScreenKey(stage.getScene());
+    }
+
+    /// Lets the key of the full screen press its switch.
+    ///
+    /// Not an accelerator, because that would switch again with every repetition of a key that is held.
+    ///
+    /// @param scene the scene that receives the key
+    private void connectFullScreenKey(final Scene scene) {
         scene.addEventHandler(KeyEvent.KEY_PRESSED, event -> {
             if (FULL_SCREEN_KEY.match(event)) {
                 if (!this.fullScreenKeyDown) {
@@ -392,58 +419,40 @@ public final class MainViewController {
         return "%03d %s".formatted(program.number() + 1, Messages.getString(program.getKey()));
     }
 
-    /// Creates a converter that shows a position of the concert pitch knob as a text.
+    /// Returns the text shown for a balance: the two ends and the center.
     ///
-    /// @param concertPitches the concert pitches in the order of the positions
-    /// @param textFunction   returns the text of a concert pitch
+    /// @param balance the balance from -1 to 1
+    /// @return the text
+    private static String toBalanceText(final double balance) {
+        if (balance < 0) {
+            return Messages.getString("settings.balance.left");
+        }
+        if (balance > 0) {
+            return Messages.getString("settings.balance.right");
+        }
+        return Messages.getString("settings.balance.center");
+    }
+
+    /// Returns the item at a position of a rotary switch.
+    ///
+    /// @param <T>      the type of the items
+    /// @param items    the items in the order of the positions
+    /// @param position the value of the knob
+    /// @return the item
+    private static <T> T getItemAt(final List<T> items, final double position) {
+        return items.get((int) Math.round(position));
+    }
+
+    /// Creates a converter that shows the value of a knob as a text. The text is never converted back.
+    ///
+    /// @param textFunction returns the text of a value
     /// @return the converter
-    private static StringConverter<Double> createConcertPitchFormatter(final List<ConcertPitch> concertPitches,
-            final Function<ConcertPitch, String> textFunction) {
+    private static StringConverter<Double> createFormatter(final Function<Double, String> textFunction) {
         return new StringConverter<>() {
 
             @Override
             public String toString(final Double value) {
-                return textFunction.apply(concertPitches.get((int) Math.round(value)));
-            }
-
-            @Override
-            public Double fromString(final String text) {
-                return null;
-            }
-        };
-    }
-
-    /// {@return a converter that shows the volume as a percentage}
-    private static StringConverter<Double> createVolumeFormatter() {
-        return new StringConverter<>() {
-
-            private final NumberFormat format = NumberFormat.getPercentInstance();
-
-            @Override
-            public String toString(final Double value) {
-                return this.format.format(value);
-            }
-
-            @Override
-            public Double fromString(final String text) {
-                return null;
-            }
-        };
-    }
-
-    /// {@return a converter that shows the two ends and the center of the balance}
-    private static StringConverter<Double> createBalanceFormatter() {
-        return new StringConverter<>() {
-
-            @Override
-            public String toString(final Double value) {
-                if (value < 0) {
-                    return Messages.getString("settings.balance.left");
-                }
-                if (value > 0) {
-                    return Messages.getString("settings.balance.right");
-                }
-                return Messages.getString("settings.balance.center");
+                return textFunction.apply(value);
             }
 
             @Override

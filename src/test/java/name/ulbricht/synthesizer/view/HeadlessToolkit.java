@@ -18,10 +18,31 @@ public final class HeadlessToolkit {
         Platform.setImplicitExit(false);
     }
 
+    /// Something to do on the JavaFX application thread.
+    @FunctionalInterface
+    public interface Action {
+
+        /// Does it.
+        ///
+        /// @throws Exception if it fails
+        void run() throws Exception;
+    }
+
     private HeadlessToolkit() {
     }
 
-    /// Runs an action on the JavaFX application thread and waits for it.
+    /// Runs an action without a result on the JavaFX application thread and waits for it.
+    ///
+    /// @param action the action
+    /// @throws Exception if the action fails or does not end in time
+    public static void run(final Action action) throws Exception {
+        call(() -> {
+            action.run();
+            return null;
+        });
+    }
+
+    /// Runs an action with a result on the JavaFX application thread and waits for it.
     ///
     /// @param <T>    the type of the result
     /// @param action the action

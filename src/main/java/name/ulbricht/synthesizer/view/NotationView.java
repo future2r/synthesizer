@@ -155,6 +155,15 @@ public final class NotationView extends CanvasView {
         }
         strokeVerticalLine(graphics, 0, center - 5 * spacing, center + 5 * spacing);
 
+        drawClefs(graphics, center, spacing);
+    }
+
+    /// Draws the clefs of the two staves.
+    ///
+    /// @param graphics the graphics to draw on
+    /// @param center   the position of the middle C
+    /// @param spacing  the distance of two lines
+    private static void drawClefs(final GraphicsContext graphics, final double center, final double spacing) {
         // The treble clef winds around the line of the G above the middle C, the bass clef starts at the F below
         final var x = CLEF_X * spacing;
         final var bassY = center + 2 * spacing;
@@ -179,15 +188,14 @@ public final class NotationView extends CanvasView {
 
         final var spacing = getSpacing(width, height);
         final var center = getCenter(height);
-        final var notes = toStaffNotes(held);
 
-        final var columns = toColumns(notes);
+        final var columns = toColumns(toStaffNotes(held));
         for (final var column : columns) {
             drawNotes(graphics, column.x() * spacing, center, spacing, column.notes());
         }
 
         // Only a chord of many accidentals in several octaves needs more room than the staff has
-        final var end = columns.stream().mapToDouble(Column::end).max().orElse(0) + COLUMN_GAP;
+        final var end = getEnd(columns) + COLUMN_GAP;
         if (end > STAFF_WIDTH) {
             graphics.setStroke(STAFF_COLOR);
             graphics.setLineWidth(1);
@@ -327,30 +335,50 @@ public final class NotationView extends CanvasView {
     static List<StaffNote> toStaffNotes(final List<Integer> midiNotes) {
         final var notes = new ArrayList<StaffNote>();
         for (final var midiNote : midiNotes) {
-            final var semitone = midiNote % SEMITONES_PER_OCTAVE;
-            // The name of the note tells which of the two ways the language prefers
-            final var flat = semitone == B_FLAT && Messages.getString("note.10.accidental").equals("flat");
-            var position = (midiNote / SEMITONES_PER_OCTAVE - MIDDLE_OCTAVE) * STEPS_PER_OCTAVE + STEPS[semitone]
-                    + (flat ? 1 : 0);
-            var octaves = 0;
-            while (position > MAX_POSITION) {
-                position -= STEPS_PER_OCTAVE;
-                octaves++;
-            }
-            while (position < -MAX_POSITION) {
-                position += STEPS_PER_OCTAVE;
-                octaves--;
-            }
-            final var accidental = flat ? FLAT : Pitch.isSharp(midiNote) ? SHARP : "";
-            notes.add(new StaffNote(position, octaves, accidental));
+            notes.add(toStaffNote(midiNote));
         }
 
         // Next to its raised or lowered neighbor a note needs a sign of its own
-        notes.replaceAll(note -> note.accidental().isEmpty() && notes.stream().anyMatch(other -> other != note
-                && other.position() == note.position() && other.octaves() == note.octaves())
-                        ? new StaffNote(note.position(), note.octaves(), NATURAL)
-                        : note);
+        notes.replaceAll(note -> note.accidental().isEmpty() && sharesPosition(note, notes)
+                ? new StaffNote(note.position(), note.octaves(), NATURAL)
+                : note);
         return notes;
+    }
+
+    /// Converts a note into the way it is written on its own.
+    ///
+    /// @param midiNote the MIDI note number
+    /// @return the note on the staff
+    private static StaffNote toStaffNote(final int midiNote) {
+        final var semitone = midiNote % SEMITONES_PER_OCTAVE;
+        var position = (midiNote / SEMITONES_PER_OCTAVE - MIDDLE_OCTAVE) * STEPS_PER_OCTAVE + STEPS[semitone];
+        var accidental = Pitch.isSharp(midiNote) ? SHARP : "";
+        // The name of the note tells which of the two ways the language prefers
+        if (semitone == B_FLAT && Messages.getString("note.10.accidental").equals("flat")) {
+            position++;
+            accidental = FLAT;
+        }
+
+        var octaves = 0;
+        while (position > MAX_POSITION) {
+            position -= STEPS_PER_OCTAVE;
+            octaves++;
+        }
+        while (position < -MAX_POSITION) {
+            position += STEPS_PER_OCTAVE;
+            octaves--;
+        }
+        return new StaffNote(position, octaves, accidental);
+    }
+
+    /// Returns whether another note is written at the same position.
+    ///
+    /// @param note  the note
+    /// @param notes all notes, including the note itself
+    /// @return `true` if there is another one
+    private static boolean sharesPosition(final StaffNote note, final List<StaffNote> notes) {
+        return notes.stream().anyMatch(other -> other != note && other.position() == note.position()
+                && other.octaves() == note.octaves());
     }
 
     /// Arranges notes in columns, one for each number of octaves they are shifted by.
@@ -362,7 +390,6 @@ public final class NotationView extends CanvasView {
     /// @return the columns that have notes
     static List<Column> toColumns(final List<StaffNote> notes) {
         final var columns = new ArrayList<Column>();
-        var end = 0d;
         for (var shift = 0; shift <= MAX_SHIFT; shift++) {
             final var octaves = shift;
             final var up = notes.stream().filter(note -> note.octaves() == octaves).toList();
@@ -371,26 +398,48 @@ public final class NotationView extends CanvasView {
                 continue;
             }
 
-            // Many accidentals would run into the clef, so the notes make room for them
+            final var regularX = NOTES_X + shift * SHIFTED_NOTES_DISTANCE;
             final var accidentals = Math.max(countAccidentalColumns(up), countAccidentalColumns(down));
-            var x = NOTES_X + shift * SHIFTED_NOTES_DISTANCE
-                    + Math.max(accidentals - ACCIDENTAL_COLUMNS, 0) * ACCIDENTAL_DISTANCE;
-            if (end > 0) {
-                final var room = accidentals > 0
-                        ? ACCIDENTAL_X + (accidentals - 1) * ACCIDENTAL_DISTANCE + ACCIDENTAL_WIDTH
-                        : LEDGER_WIDTH;
-                x = Math.max(NOTES_X + shift * SHIFTED_NOTES_DISTANCE, end + COLUMN_GAP + room);
-            }
+            final var x = columns.isEmpty()
+                    ? toFirstColumnX(regularX, accidentals)
+                    : toNextColumnX(regularX, accidentals, getEnd(columns));
 
             for (final var column : List.of(up, down)) {
                 if (!column.isEmpty()) {
-                    final var columnEnd = x + Collections.max(toSides(column)) * HEAD_DISTANCE + LEDGER_WIDTH;
-                    columns.add(new Column(x, columnEnd, column));
-                    end = Math.max(end, columnEnd);
+                    final var end = x + Collections.max(toSides(column)) * HEAD_DISTANCE + LEDGER_WIDTH;
+                    columns.add(new Column(x, end, column));
                 }
             }
         }
         return columns;
+    }
+
+    /// Returns the position of the first column. Many accidentals would run into the clef, so the notes make room
+    /// for them.
+    ///
+    /// @param regularX    the position with few accidentals
+    /// @param accidentals the number of columns the accidentals take
+    /// @return the center of the heads
+    private static double toFirstColumnX(final double regularX, final int accidentals) {
+        return regularX + Math.max(accidentals - ACCIDENTAL_COLUMNS, 0) * ACCIDENTAL_DISTANCE;
+    }
+
+    /// Returns the position of a column that keeps clear of the ones before it.
+    ///
+    /// @param regularX    the position if there is enough room
+    /// @param accidentals the number of columns the accidentals take
+    /// @param previousEnd the right edge of the columns before
+    /// @return the center of the heads
+    private static double toNextColumnX(final double regularX, final int accidentals, final double previousEnd) {
+        final var room = accidentals > 0
+                ? ACCIDENTAL_X + (accidentals - 1) * ACCIDENTAL_DISTANCE + ACCIDENTAL_WIDTH
+                : LEDGER_WIDTH;
+        return Math.max(regularX, previousEnd + COLUMN_GAP + room);
+    }
+
+    /// Returns the right edge of all columns, 0 if there are none.
+    private static double getEnd(final List<Column> columns) {
+        return columns.stream().mapToDouble(Column::end).max().orElse(0);
     }
 
     /// Returns how many columns the accidentals of notes above each other take.

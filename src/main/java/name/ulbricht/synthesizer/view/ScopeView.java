@@ -32,6 +32,23 @@ public final class ScopeView extends CanvasView {
     /// Distance of a label from the left edge of the grid.
     private static final double LABEL_MARGIN = 7;
 
+    /// The samples of a channel together with the part of them the picture shows.
+    ///
+    /// @param samples the samples of the channel
+    /// @param count   the number of valid samples
+    /// @param start   the position to start drawing at
+    /// @param step    the number of samples per pixel column
+    private record Signal(float[] samples, int count, double start, double step) {
+
+        /// Reads the signal at a fractional pixel column.
+        ///
+        /// @param column the column, counted from the left edge
+        /// @return the interpolated sample
+        float at(final double column) {
+            return interpolate(this.samples, this.count, this.start + column * this.step);
+        }
+    }
+
     private MainViewModel viewModel;
 
     private float[] left = new float[0];
@@ -96,12 +113,17 @@ public final class ScopeView extends CanvasView {
         final var count = this.viewModel.readWaveform(this.left, this.right);
         final var start = findTrigger(this.left, this.right, count, (int) Math.ceil(displayFrames), lookBack);
 
+        if (count <= 1) {
+            return;
+        }
+
         final var rowHeight = height / ROWS;
+        final var amplitude = rowHeight * ROWS_PER_SIDE;
         final var step = displayFrames / width;
-        drawChannel(graphics, ROWS_PER_SIDE * rowHeight, width, rowHeight * ROWS_PER_SIDE, this.left, count, start,
-                step, PRIMARY_COLOR);
-        drawChannel(graphics, (ROWS - ROWS_PER_SIDE) * rowHeight, width, rowHeight * ROWS_PER_SIDE, this.right, count,
-                start, step, SECONDARY_COLOR);
+        drawChannel(graphics, new Signal(this.left, count, start, step), width, ROWS_PER_SIDE * rowHeight, amplitude,
+                PRIMARY_COLOR);
+        drawChannel(graphics, new Signal(this.right, count, start, step), width,
+                (ROWS - ROWS_PER_SIDE) * rowHeight, amplitude, SECONDARY_COLOR);
     }
 
     /// Changes the time a column of the grid covers, together with the label showing it.
@@ -194,6 +216,31 @@ public final class ScopeView extends CanvasView {
 
     /// Draws the samples of one channel.
     ///
+    /// @param graphics  the graphics to draw on
+    /// @param signal    the samples to draw
+    /// @param width     the width of the area
+    /// @param center    the position of the axis
+    /// @param amplitude the height of full scale above the axis
+    /// @param color     the color of the curve
+    private void drawChannel(final GraphicsContext graphics, final Signal signal, final double width,
+            final double center, final double amplitude, final Color color) {
+        graphics.beginPath();
+        graphics.moveTo(0, center - signal.at(0) * amplitude);
+        for (var column = 0; column < width; column++) {
+            addColumn(graphics, signal, column, center, amplitude);
+        }
+
+        graphics.setLineJoin(StrokeLineJoin.BEVEL);
+        graphics.setStroke(toShine(color));
+        graphics.setLineWidth(SHINE_WIDTH);
+        graphics.stroke();
+        graphics.setStroke(color);
+        graphics.setLineWidth(CURVE_WIDTH);
+        graphics.stroke();
+    }
+
+    /// Continues the curve across one pixel column.
+    ///
     /// One pixel column can cover more than one sample, so the curve passes the minimum and the maximum of
     /// the signal across it, in the order they occur. Picking a single sample per column instead would
     /// undersample the signal and paint a misleading picture at high frequencies.
@@ -204,60 +251,37 @@ public final class ScopeView extends CanvasView {
     /// about a pixel. The fractional positions keep their distance to the start, so as long as the start
     /// is a fixed point of the wave the picture is identical every time.
     ///
-    /// @param graphics  the graphics to draw on
+    /// @param graphics  the graphics holding the path of the curve
+    /// @param signal    the samples to draw
+    /// @param column    the pixel column
     /// @param center    the position of the axis
-    /// @param width     the width of the area
     /// @param amplitude the height of full scale above the axis
-    /// @param samples   the samples of the channel
-    /// @param count     the number of valid samples
-    /// @param start     the position to start drawing at
-    /// @param step      the number of samples per pixel column
-    /// @param color     the color of the curve
-    private void drawChannel(final GraphicsContext graphics, final double center, final double width,
-            final double amplitude, final float[] samples, final int count, final double start, final double step,
-            final Color color) {
-        if (count <= 1) {
-            return;
-        }
-
-        final var steps = Math.max((int) Math.ceil(step), 2);
-
-        graphics.beginPath();
-        graphics.moveTo(0, center - interpolate(samples, count, start) * amplitude);
-        for (var column = 0; column < width; column++) {
-            var min = Float.MAX_VALUE;
-            var max = -Float.MAX_VALUE;
-            var minAt = 0;
-            var maxAt = 0;
-            for (var sub = 1; sub <= steps; sub++) {
-                final var value = interpolate(samples, count, start + (column + (double) sub / steps) * step);
-                if (value < min) {
-                    min = value;
-                    minAt = sub;
-                }
-                if (value > max) {
-                    max = value;
-                    maxAt = sub;
-                }
+    private static void addColumn(final GraphicsContext graphics, final Signal signal, final int column,
+            final double center, final double amplitude) {
+        final var positions = Math.max((int) Math.ceil(signal.step()), 2);
+        var min = Float.MAX_VALUE;
+        var max = -Float.MAX_VALUE;
+        var minX = 0d;
+        var maxX = 0d;
+        for (var position = 1; position <= positions; position++) {
+            final var x = column + (double) position / positions;
+            final var value = signal.at(x);
+            if (value < min) {
+                min = value;
+                minX = x;
             }
-
-            final var minX = column + (double) minAt / steps;
-            final var maxX = column + (double) maxAt / steps;
-            if (minAt < maxAt) {
-                graphics.lineTo(minX, center - min * amplitude);
-            }
-            graphics.lineTo(maxX, center - max * amplitude);
-            if (minAt > maxAt) {
-                graphics.lineTo(minX, center - min * amplitude);
+            if (value > max) {
+                max = value;
+                maxX = x;
             }
         }
 
-        graphics.setLineJoin(StrokeLineJoin.BEVEL);
-        graphics.setStroke(toShine(color));
-        graphics.setLineWidth(SHINE_WIDTH);
-        graphics.stroke();
-        graphics.setStroke(color);
-        graphics.setLineWidth(CURVE_WIDTH);
-        graphics.stroke();
+        if (minX < maxX) {
+            graphics.lineTo(minX, center - min * amplitude);
+        }
+        graphics.lineTo(maxX, center - max * amplitude);
+        if (minX > maxX) {
+            graphics.lineTo(minX, center - min * amplitude);
+        }
     }
 }

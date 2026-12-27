@@ -12,7 +12,7 @@ class TextDisplayTest {
 
     @Test
     void longTextIsShownSmallerFromTheLeftEdgeOn() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var display = new TextDisplay();
             new Scene(display);
             display.resize(200, 60);
@@ -36,7 +36,6 @@ class TextDisplayTest {
             assertEquals(lower.getScaleX(), lower.getScaleY());
             assertEquals(0, lower.getBoundsInParent().getMinX(), 1);
             assertEquals(200, lower.getBoundsInParent().getMaxX(), 1);
-            return null;
         });
     }
 }

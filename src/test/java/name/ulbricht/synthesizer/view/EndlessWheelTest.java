@@ -14,7 +14,6 @@ import javafx.scene.Scene;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
-import javafx.scene.input.ScrollEvent;
 import javafx.scene.input.TouchEvent;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -70,10 +69,7 @@ class EndlessWheelTest {
         drag(0, 361, 400);
         assertEquals(24, this.steps.getAndSet(0));
 
-        HeadlessToolkit.call(() -> {
-            this.wheel.setAccelerated(true);
-            return null;
-        });
+        HeadlessToolkit.run(() -> this.wheel.setAccelerated(true));
         drag(0, 361, 3000);
         assertEquals(24, this.steps.getAndSet(0));
         drag(0, 361, 720);
@@ -92,13 +88,12 @@ class EndlessWheelTest {
 
     @Test
     void crossingTheCenterDoesNotTurnTheWheel() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var center = getCenter();
             PointerEvents.mouse(this.wheel, MouseEvent.MOUSE_PRESSED, center, center - DISTANCE, false);
             PointerEvents.mouse(this.wheel, MouseEvent.MOUSE_DRAGGED, center, center - 2, false);
             PointerEvents.mouse(this.wheel, MouseEvent.MOUSE_DRAGGED, center, center + DISTANCE, false);
             PointerEvents.mouse(this.wheel, MouseEvent.MOUSE_RELEASED, center, center + DISTANCE, false);
-            return null;
         });
         assertEquals(0, this.steps.get());
         assertEquals(0, this.wheel.getAngle());
@@ -106,7 +101,7 @@ class EndlessWheelTest {
 
     @Test
     void fingerTurnsTheWheelOnce() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             // The system derives mouse events from the touch of a single finger
             final var center = getCenter();
             PointerEvents.touch(this.wheel, TouchEvent.TOUCH_PRESSED, 2, center, center - DISTANCE);
@@ -123,12 +118,11 @@ class EndlessWheelTest {
             PointerEvents.touch(this.wheel, TouchEvent.TOUCH_RELEASED, 2, center + DISTANCE, center);
             PointerEvents.touch(this.wheel, TouchEvent.TOUCH_MOVED, 2, center, center - DISTANCE);
             assertEquals(5, this.steps.get());
-            return null;
         });
     }
 
     @Test
-    void keysAndMouseWheelTurnTheWheelBySteps() throws Exception {
+    void keysTurnTheWheelBySteps() throws Exception {
         key(KeyCode.UP);
         key(KeyCode.RIGHT);
         assertEquals(2, this.steps.get());
@@ -140,7 +134,10 @@ class EndlessWheelTest {
         assertEquals(8, this.steps.get());
         key(KeyCode.PAGE_DOWN);
         assertEquals(0, this.steps.get());
+    }
 
+    @Test
+    void mouseWheelTurnsTheWheelByOneStepPerNotch() throws Exception {
         scroll(-40, false);
         assertEquals(-1, this.steps.get());
         // A touch pad sends parts of a notch
@@ -155,7 +152,7 @@ class EndlessWheelTest {
 
     @Test
     void screenReaderReadsAndTurnsTheWheel() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             this.wheel.setValueText("08 Piano");
             assertEquals("08 Piano", this.wheel.queryAccessibleAttribute(AccessibleAttribute.VALUE_STRING));
             assertEquals(false, this.wheel.queryAccessibleAttribute(AccessibleAttribute.EDITABLE));
@@ -164,7 +161,6 @@ class EndlessWheelTest {
             assertEquals(1, this.steps.get());
             this.wheel.executeAccessibleAction(AccessibleAction.DECREMENT);
             assertEquals(0, this.steps.get());
-            return null;
         });
     }
 
@@ -181,22 +177,18 @@ class EndlessWheelTest {
 
         // The headless platform never takes the focus from a window, so the window loses the scene instead.
         // The release of the finger never arrives
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             PointerEvents.touch(this.wheel, TouchEvent.TOUCH_PRESSED, 1, 0, 0);
             stage.setScene(new Scene(new StackPane()));
-            return null;
         });
         drag(0, 46, 1000);
         assertEquals(3, this.steps.get());
-        HeadlessToolkit.call(() -> {
-            stage.hide();
-            return null;
-        });
+        HeadlessToolkit.run(() -> stage.hide());
     }
 
     /// Circles around the center with the mouse, with one event about every 10 milliseconds.
     private void drag(final double from, final double to, final int milliseconds) throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var count = milliseconds / 10;
             mouse(MouseEvent.MOUSE_PRESSED, from);
             for (var index = 1; index <= count; index++) {
@@ -204,7 +196,6 @@ class EndlessWheelTest {
                 mouse(MouseEvent.MOUSE_DRAGGED, from + (to - from) * index / count);
             }
             mouse(MouseEvent.MOUSE_RELEASED, to);
-            return null;
         });
     }
 
@@ -228,18 +219,12 @@ class EndlessWheelTest {
     }
 
     private void key(final KeyCode code) throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             Event.fireEvent(this.wheel, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, false, false, false));
-            return null;
         });
     }
 
     private void scroll(final double deltaY, final boolean direct) throws Exception {
-        HeadlessToolkit.call(() -> {
-            Event.fireEvent(this.wheel, new ScrollEvent(ScrollEvent.SCROLL, 0, 0, 0, 0, false, false, false, false,
-                    direct, false, 0, deltaY, 0, deltaY, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
-                    ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null));
-            return null;
-        });
+        HeadlessToolkit.run(() -> PointerEvents.scroll(this.wheel, deltaY, direct));
     }
 }

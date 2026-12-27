@@ -14,7 +14,6 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.PickResult;
 import javafx.scene.input.TouchEvent;
-import javafx.scene.input.TouchPoint;
 import javafx.scene.paint.Color;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -54,9 +53,9 @@ class KeyboardViewTest {
 
     @Test
     void clickPlaysTheKeyUntilTheButtonIsReleased() {
-        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, false);
+        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y);
         assertEquals(List.of(21), activeNotes());
-        mouse(MouseEvent.MOUSE_RELEASED, A0, WHITE_Y, false, false);
+        mouse(MouseEvent.MOUSE_RELEASED, A0, WHITE_Y);
 
         assertEquals(List.of("on 21", "off 21"), this.events);
         assertEquals(List.of(), activeNotes());
@@ -64,7 +63,7 @@ class KeyboardViewTest {
 
     @Test
     void blackKeyLiesAboveTheWhiteOnes() {
-        mouse(MouseEvent.MOUSE_PRESSED, A_SHARP_0, BLACK_Y, true, false);
+        mouse(MouseEvent.MOUSE_PRESSED, A_SHARP_0, BLACK_Y);
 
         assertEquals(List.of("on 22"), this.events);
     }
@@ -74,29 +73,30 @@ class KeyboardViewTest {
         keys().stream().filter(KeyView::isSharp).forEach(key -> key.setEffect(new DropShadow(20, Color.BLACK)));
 
         // The black key is 12 pixels wide
-        mouse(MouseEvent.MOUSE_PRESSED, A_SHARP_0 - 8, BLACK_Y, true, false);
+        mouse(MouseEvent.MOUSE_PRESSED, A_SHARP_0 - 8, BLACK_Y);
 
         assertEquals(List.of("on 21"), this.events);
     }
 
     @Test
     void dragFollowsThePointer() {
-        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, false);
-        mouse(MouseEvent.MOUSE_DRAGGED, A0 + 1, WHITE_Y, true, false);
-        mouse(MouseEvent.MOUSE_DRAGGED, B0, WHITE_Y, true, false);
-        mouse(MouseEvent.MOUSE_DRAGGED, OUTSIDE, WHITE_Y, true, false);
+        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y);
+        mouse(MouseEvent.MOUSE_DRAGGED, A0 + 1, WHITE_Y);
+        mouse(MouseEvent.MOUSE_DRAGGED, B0, WHITE_Y);
+        mouse(MouseEvent.MOUSE_DRAGGED, OUTSIDE, WHITE_Y);
 
         assertEquals(List.of("on 21", "off 21", "on 23", "off 23"), this.events);
     }
 
     @Test
     void secondMouseButtonDoesNotEndTheNote() {
-        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, false);
-        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, true);
-        mouse(MouseEvent.MOUSE_RELEASED, A0, WHITE_Y, true, false);
+        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y);
+        // The primary button is held all the time
+        mouseWhilePrimaryDown(MouseEvent.MOUSE_PRESSED, true);
+        mouseWhilePrimaryDown(MouseEvent.MOUSE_RELEASED, false);
         assertEquals(List.of("on 21"), this.events);
 
-        mouse(MouseEvent.MOUSE_RELEASED, A0, WHITE_Y, false, false);
+        mouse(MouseEvent.MOUSE_RELEASED, A0, WHITE_Y);
         assertEquals(List.of("on 21", "off 21"), this.events);
     }
 
@@ -130,26 +130,26 @@ class KeyboardViewTest {
     @Test
     void mouseDoesNotEndTheNoteOfAFinger() {
         touch(TouchEvent.TOUCH_PRESSED, 1, A0);
-        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, false);
-        mouse(MouseEvent.MOUSE_RELEASED, A0, WHITE_Y, false, false);
+        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y);
+        mouse(MouseEvent.MOUSE_RELEASED, A0, WHITE_Y);
 
         assertEquals(List.of("on 21"), this.events);
     }
 
     @Test
     void mouseEventsDerivedFromATouchAreIgnored() {
-        Event.fireEvent(this.keyboard, mouseEvent(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, false, true));
+        mouseFromTouch(MouseEvent.MOUSE_PRESSED, A0);
         assertEquals(List.of(), this.events);
 
-        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, false);
-        Event.fireEvent(this.keyboard, mouseEvent(MouseEvent.MOUSE_DRAGGED, B0, WHITE_Y, true, false, true));
-        Event.fireEvent(this.keyboard, mouseEvent(MouseEvent.MOUSE_RELEASED, B0, WHITE_Y, false, false, true));
+        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y);
+        mouseFromTouch(MouseEvent.MOUSE_DRAGGED, B0);
+        mouseFromTouch(MouseEvent.MOUSE_RELEASED, B0);
         assertEquals(List.of("on 21"), this.events);
     }
 
     @Test
     void releaseAllNotesEndsEveryNoteOnce() {
-        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y, true, false);
+        mouse(MouseEvent.MOUSE_PRESSED, A0, WHITE_Y);
         touch(TouchEvent.TOUCH_PRESSED, 1, A0);
         touch(TouchEvent.TOUCH_PRESSED, 2, B0);
         this.events.clear();
@@ -208,23 +208,24 @@ class KeyboardViewTest {
         this.keyboard.layout();
     }
 
-    private void mouse(final EventType<MouseEvent> type, final double x, final double y, final boolean primaryDown,
-            final boolean secondaryDown) {
-        Event.fireEvent(this.keyboard, mouseEvent(type, x, y, primaryDown, secondaryDown, false));
+    private void mouse(final EventType<MouseEvent> type, final double x, final double y) {
+        PointerEvents.mouse(this.keyboard, type, x, y, false);
     }
 
-    private MouseEvent mouseEvent(final EventType<MouseEvent> type, final double x, final double y,
-            final boolean primaryDown, final boolean secondaryDown, final boolean synthesized) {
-        return new MouseEvent(type, x, y, x, y, MouseButton.PRIMARY, 1, false, false, false, false, primaryDown, false,
-                secondaryDown, synthesized, false, true, new PickResult(this.keyboard, x, y));
+    /// Sends a mouse event the system has derived from a touch of a white key.
+    private void mouseFromTouch(final EventType<MouseEvent> type, final double x) {
+        PointerEvents.mouse(this.keyboard, type, x, WHITE_Y, true);
+    }
+
+    /// Sends a mouse event at the lowest key while the primary button is held.
+    private void mouseWhilePrimaryDown(final EventType<MouseEvent> type, final boolean secondaryDown) {
+        Event.fireEvent(this.keyboard, new MouseEvent(type, A0, WHITE_Y, A0, WHITE_Y, MouseButton.PRIMARY, 1, false,
+                false, false, false, true, false, secondaryDown, false, false, true,
+                new PickResult(this.keyboard, A0, WHITE_Y)));
     }
 
     private void touch(final EventType<TouchEvent> type, final int id, final double x) {
-        final var state = type == TouchEvent.TOUCH_PRESSED ? TouchPoint.State.PRESSED
-                : type == TouchEvent.TOUCH_RELEASED ? TouchPoint.State.RELEASED : TouchPoint.State.MOVED;
-        final var point = new TouchPoint(id, state, x, WHITE_Y, x, WHITE_Y, this.keyboard,
-                new PickResult(this.keyboard, x, WHITE_Y));
-        Event.fireEvent(this.keyboard, new TouchEvent(type, point, List.of(point), 0, false, false, false, false));
+        PointerEvents.touch(this.keyboard, type, id, x, WHITE_Y);
     }
 
     private List<KeyView> keys() {

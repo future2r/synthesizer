@@ -16,7 +16,7 @@ class PushSwitchTest {
 
     @Test
     void touchSwitchesWhenTheFingerIsLifted() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var button = create();
             PointerEvents.touch(button, TouchEvent.TOUCH_PRESSED, 3, 20, 20);
             assertTrue(button.isArmed());
@@ -30,26 +30,24 @@ class PushSwitchTest {
             PointerEvents.touch(button, TouchEvent.TOUCH_RELEASED, 3, 20, 20);
             assertTrue(button.isSelected());
             assertFalse(button.isArmed());
-            return null;
         });
     }
 
     @Test
     void fingerThatLeavesTheSwitchLetsGo() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var button = create();
             PointerEvents.touch(button, TouchEvent.TOUCH_PRESSED, 1, 20, 20);
             PointerEvents.touch(button, TouchEvent.TOUCH_MOVED, 1, 300, 20);
             assertFalse(button.isArmed());
             PointerEvents.touch(button, TouchEvent.TOUCH_RELEASED, 1, 300, 20);
             assertFalse(button.isSelected());
-            return null;
         });
     }
 
     @Test
     void onlyARealMouseSwitches() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var button = create();
             for (final var fromTouch : new boolean[] { true, false }) {
                 PointerEvents.mouse(button, MouseEvent.MOUSE_ENTERED, 20, 20, fromTouch);
@@ -57,7 +55,6 @@ class PushSwitchTest {
                 PointerEvents.mouse(button, MouseEvent.MOUSE_RELEASED, 20, 20, fromTouch);
                 assertEquals(!fromTouch, button.isSelected());
             }
-            return null;
         });
     }
 

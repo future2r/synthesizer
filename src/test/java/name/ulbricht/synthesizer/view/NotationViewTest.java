@@ -67,17 +67,17 @@ class NotationViewTest {
 
     @Test
     void closeAccidentalsStandInColumns() {
-        assertEquals(List.of(0, 0, 0), columns(60, 64, 67));
+        assertEquals(List.of(0, 0, 0), accidentalColumns(60, 64, 67));
         // C#4, F#4 and G#4 are too close to each other, C#4 and C#5 are not
-        assertEquals(List.of(2, 1, 0), columns(61, 66, 68));
-        assertEquals(List.of(0, 0), columns(61, 73));
+        assertEquals(List.of(2, 1, 0), accidentalColumns(61, 66, 68));
+        assertEquals(List.of(0, 0), accidentalColumns(61, 73));
     }
 
     @Test
     void columnsKeepClearOfEachOther() {
         // Without many accidentals every column has its fixed place
-        assertEquals(List.of(8.6, 12.4, 16.2), xs(60, 86, 98));
-        assertEquals(List.of(8.6, 12.4, 12.4), xs(60, 35, 86));
+        assertEquals(List.of(8.6, 12.4, 16.2), columnPositions(60, 86, 98));
+        assertEquals(List.of(8.6, 12.4, 12.4), columnPositions(60, 35, 86));
 
         // Four accidentals in front of the first column, and the next one starts on the same line
         final var chords = List.of(List.of(75, 78, 80, 82, 87), List.of(75, 78, 80, 82, 87, 90, 92, 94, 99, 102),
@@ -94,12 +94,12 @@ class NotationViewTest {
         }
     }
 
-    private static List<Double> xs(final Integer... midiNotes) {
+    private static List<Double> columnPositions(final Integer... midiNotes) {
         return NotationView.toColumns(NotationView.toStaffNotes(Stream.of(midiNotes).sorted().toList())).stream()
                 .map(column -> Math.round(column.x() * 10) / 10.0).toList();
     }
 
-    private static List<Integer> columns(final Integer... midiNotes) {
+    private static List<Integer> accidentalColumns(final Integer... midiNotes) {
         return NotationView.toAccidentalColumns(NotationView.toStaffNotes(List.of(midiNotes)));
     }
 

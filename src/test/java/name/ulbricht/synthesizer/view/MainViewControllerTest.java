@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,10 +74,7 @@ class MainViewControllerTest {
 
     @AfterEach
     void closeView() throws Exception {
-        HeadlessToolkit.call(() -> {
-            this.loader.<MainViewController>getController().close();
-            return null;
-        });
+        HeadlessToolkit.run(() -> this.loader.<MainViewController>getController().close());
     }
 
     @Test
@@ -105,12 +103,11 @@ class MainViewControllerTest {
         final KeyboardView keyboard = get("keyboardView");
         assertTrue(keyboard.isShowLabels());
 
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             this.viewModel.setInstrument(AdditiveInstrument.HARPSICHORD);
             key(instruments, KeyCode.UP);
             concertPitch.setValue(0);
             showKeyLabels.setSelected(false);
-            return null;
         });
 
         assertEquals(AdditiveInstrument.PIANO, this.viewModel.getInstrument());
@@ -120,61 +117,63 @@ class MainViewControllerTest {
     }
 
     @Test
-    void midiDeviceReplacesInstrumentsAndViews() throws Exception {
-        final EndlessWheel sources = get("soundSourceWheel");
+    void additiveSynthesizerShowsItsInstrumentAndViews() throws Exception {
         final EndlessWheel instruments = get("instrumentWheel");
-        final Node views = get("scopeView");
-        final var midiViews = List.<Node>of(get("noteHistoryView"), get("notationView"), get("midiChannelView"));
-        final var midi = new SoundSource.Midi(this.midiOutput);
+        setInstrument(AdditiveInstrument.SINE);
 
-        HeadlessToolkit.call(() -> {
-            this.viewModel.setInstrument(AdditiveInstrument.SINE);
-            return null;
-        });
         assertDisplay(Messages.getString("soundSource.additive"), "01 " + Messages.getString("instrument.sine"));
-        assertTrue(views.isVisible());
-        assertTrue(midiViews.stream().noneMatch(Node::isVisible));
+        assertViewsOfAdditiveSynthesizer();
         assertFalse(instruments.isAccelerated());
+    }
 
-        // The device shows at once, but it is selected only once the wheel rests
-        HeadlessToolkit.call(() -> {
+    @Test
+    void midiDeviceShowsAtOnceButIsSelectedOnlyOnceTheWheelRests() throws Exception {
+        final EndlessWheel sources = get("soundSourceWheel");
+        setInstrument(AdditiveInstrument.SINE);
+
+        HeadlessToolkit.run(() -> {
             key(sources, KeyCode.UP);
             assertEquals(SoundSource.ADDITIVE, this.viewModel.getSoundSource());
-            return null;
         });
-        final var device = Messages.getString("soundSource.midi").formatted("Test synthesizer");
-        assertDisplay(device, "01 " + Messages.getString("instrument.sine"));
-        waitForSoundSource(midi);
+        assertDisplay(Messages.getString("soundSource.midi").formatted("Test synthesizer"),
+                "01 " + Messages.getString("instrument.sine"));
+        waitForSoundSource(new SoundSource.Midi(this.midiOutput));
+    }
 
-        HeadlessToolkit.call(() -> {
+    @Test
+    void midiDeviceReplacesInstrumentsAndViews() throws Exception {
+        final EndlessWheel instruments = get("instrumentWheel");
+        setInstrument(AdditiveInstrument.SINE);
+        turnToNextSoundSource(new SoundSource.Midi(this.midiOutput));
+
+        HeadlessToolkit.run(() -> {
             this.viewModel.setMidiProgram(new MidiProgram(39));
             key(instruments, KeyCode.UP);
-            return null;
         });
+
         assertEquals(new MidiProgram(40), this.viewModel.getMidiProgram());
         assertEquals(AdditiveInstrument.SINE, this.viewModel.getInstrument());
         // The standard counts the programs from 1
-        assertDisplay(device, "041 " + Messages.getString("midiProgram.40"));
-        assertFalse(views.isVisible());
-        assertTrue(midiViews.stream().allMatch(Node::isVisible));
+        assertDisplay(Messages.getString("soundSource.midi").formatted("Test synthesizer"),
+                "041 " + Messages.getString("midiProgram.40"));
+        assertViewsOfMidiDevice();
         assertTrue(instruments.isAccelerated());
+    }
 
-        HeadlessToolkit.call(() -> {
-            key(sources, KeyCode.UP);
-            return null;
-        });
-        waitForSoundSource(SoundSource.ADDITIVE);
+    @Test
+    void additiveSynthesizerReturnsAfterTheLastDevice() throws Exception {
+        setInstrument(AdditiveInstrument.SINE);
+        turnToNextSoundSource(new SoundSource.Midi(this.midiOutput));
+        turnToNextSoundSource(SoundSource.ADDITIVE);
+
         assertDisplay(Messages.getString("soundSource.additive"), "01 " + Messages.getString("instrument.sine"));
-        assertTrue(views.isVisible());
+        assertViewsOfAdditiveSynthesizer();
     }
 
     @Test
     void midiViewsAreRedrawn() throws Exception {
         final Node channel = get("midiChannelView");
-        HeadlessToolkit.call(() -> {
-            this.viewModel.setSoundSource(new SoundSource.Midi(this.midiOutput));
-            return null;
-        });
+        HeadlessToolkit.run(() -> this.viewModel.setSoundSource(new SoundSource.Midi(this.midiOutput)));
 
         assertRedrawn(get("noteHistoryView"), 69);
         assertRedrawn(get("notationView"), 72);
@@ -185,10 +184,7 @@ class MainViewControllerTest {
                 () -> this.viewModel.setConcertPitch(ConcertPitch.BAROQUE));
         for (final var setting : settings) {
             final var before = snapshot(channel);
-            HeadlessToolkit.call(() -> {
-                setting.run();
-                return null;
-            });
+            HeadlessToolkit.run(() -> setting.run());
             assertFalse(isSame(before, snapshot(channel)));
         }
     }
@@ -198,13 +194,12 @@ class MainViewControllerTest {
         final EndlessWheel instruments = get("instrumentWheel");
         final var all = Instrument.getAll();
 
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             this.viewModel.setInstrument(all.getFirst());
             key(instruments, KeyCode.DOWN);
             assertEquals(all.getLast(), this.viewModel.getInstrument());
             key(instruments, KeyCode.UP);
             assertEquals(all.getFirst(), this.viewModel.getInstrument());
-            return null;
         });
     }
 
@@ -214,37 +209,38 @@ class MainViewControllerTest {
         try {
             for (final var locale : List.of(Locale.ENGLISH, Locale.GERMAN)) {
                 Locale.setDefault(locale);
-                HeadlessToolkit.call(() -> {
-                    final var view = MainViewLoading.load(new Synthesizer());
-                    final Region root = view.getRoot();
-                    new Scene(new Group(root));
-                    root.applyCss();
-                    root.layout();
-                    final var width = root.minWidth(-1);
-                    root.resize(width, root.minHeight(-1));
-                    root.layout();
-                    assertTrue(width >= 1060);
-                    for (final var control : root.lookup(".controls").getParent().lookupAll(".controls > *")) {
-                        final var bounds = control.localToScene(control.getLayoutBounds());
-                        assertTrue(bounds.getMinX() >= 0 && bounds.getMaxX() <= width, locale + ": " + control);
-                        assertTrue(bounds.getWidth() >= control.minWidth(-1), locale + ": " + control);
-                    }
-                    view.<MainViewController>getController().close();
-                    return null;
-                });
+                HeadlessToolkit.run(() -> assertControlsFitIntoTheSmallestWindow(locale));
             }
         } finally {
             Locale.setDefault(defaultLocale);
         }
     }
 
+    private static void assertControlsFitIntoTheSmallestWindow(final Locale locale) throws IOException {
+        final var view = MainViewLoading.load(new Synthesizer());
+        final Region root = view.getRoot();
+        new Scene(new Group(root));
+        root.applyCss();
+        root.layout();
+        final var width = root.minWidth(-1);
+        root.resize(width, root.minHeight(-1));
+        root.layout();
+
+        assertTrue(width >= 1060);
+        for (final var control : root.lookup(".controls").getParent().lookupAll(".controls > *")) {
+            final var bounds = control.localToScene(control.getLayoutBounds());
+            assertTrue(bounds.getMinX() >= 0 && bounds.getMaxX() <= width, locale + ": " + control);
+            assertTrue(bounds.getWidth() >= control.minWidth(-1), locale + ": " + control);
+        }
+        view.<MainViewController>getController().close();
+    }
+
     @Test
     void wideWindowKeepsTheSelectionLeftAndTheKnobsRight() throws Exception {
         final Region root = this.loader.getRoot();
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             root.resize(1920, 1000);
             root.layout();
-            return null;
         });
 
         final var wheel = sceneBounds("soundSourceWheel");
@@ -267,10 +263,9 @@ class MainViewControllerTest {
         final Knob volume = get("volumeKnob");
         final Knob balance = get("balanceKnob");
 
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             volume.increment();
             balance.decrement();
-            return null;
         });
 
         assertEquals(0.35, this.viewModel.getVolume(), 1e-9);
@@ -303,7 +298,7 @@ class MainViewControllerTest {
 
     @Test
     void warningAboutAMidiDeviceBelongsToTheWindow() throws Exception {
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var busy = new MidiOutput(new RecordingMidiDevice("Busy", false));
             final var view = MainViewLoading.load(new Synthesizer(), List.of(busy));
             final var model = (MainViewModel) view.getNamespace().get("viewModel");
@@ -322,14 +317,13 @@ class MainViewControllerTest {
                 view.<MainViewController>getController().close();
                 stage.close();
             }
-            return null;
         });
     }
 
     @Test
     void switchAndWindowAgreeOnTheFullScreen() throws Exception {
         final PushSwitch fullScreen = get("fullScreenSwitch");
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var stage = new Stage();
             stage.setScene(fullScreen.getScene());
             this.loader.<MainViewController>getController().connectStage(stage);
@@ -357,7 +351,6 @@ class MainViewControllerTest {
             } finally {
                 stage.close();
             }
-            return null;
         });
     }
 
@@ -365,14 +358,13 @@ class MainViewControllerTest {
     void balanceSnapsToTheCenter() throws Exception {
         final Knob balance = get("balanceKnob");
 
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             balance.setValue(0.06);
             assertEquals(0.06, this.viewModel.getBalance());
 
             balance.setValue(0.04);
             assertEquals(0, balance.getValue());
             assertEquals(0, this.viewModel.getBalance());
-            return null;
         });
     }
 
@@ -401,20 +393,18 @@ class MainViewControllerTest {
 
         // Passing the device and returning to the synthesizer never selects the device
         final var selected = new ArrayList<SoundSource>();
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             this.viewModel.soundSourceProperty().addListener((_, _, newValue) -> selected.add(newValue));
             key(sources, KeyCode.UP);
             key(sources, KeyCode.UP);
-            return null;
         });
         Thread.sleep(1000);
         assertEquals(List.of(), HeadlessToolkit.call(() -> List.copyOf(selected)));
+    }
 
-        // A change of the setting itself shows at once
-        HeadlessToolkit.call(() -> {
-            this.viewModel.setSoundSource(new SoundSource.Midi(this.midiOutput));
-            return null;
-        });
+    @Test
+    void soundSourceSetInTheViewModelShowsAtOnce() throws Exception {
+        HeadlessToolkit.run(() -> this.viewModel.setSoundSource(new SoundSource.Midi(this.midiOutput)));
         assertEquals(Messages.getString("soundSource.midi").formatted("Test synthesizer"), getUpperText());
     }
 
@@ -424,7 +414,7 @@ class MainViewControllerTest {
         final EndlessWheel instruments = get("instrumentWheel");
         final var midi = new SoundSource.Midi(this.midiOutput);
 
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             this.viewModel.setInstrument(AdditiveInstrument.PIANO);
             this.viewModel.setMidiProgram(new MidiProgram(39));
             key(sources, KeyCode.UP);
@@ -435,7 +425,6 @@ class MainViewControllerTest {
             assertEquals("041 " + Messages.getString("midiProgram.40"), instruments.getValueText());
             assertEquals(Messages.getString("soundSource.midi").formatted("Test synthesizer"),
                     sources.getValueText());
-            return null;
         });
     }
 
@@ -444,10 +433,9 @@ class MainViewControllerTest {
         final EndlessWheel sources = get("soundSourceWheel");
         final var midi = new SoundSource.Midi(this.midiOutput);
 
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             key(sources, KeyCode.UP);
             this.loader.<MainViewController>getController().close();
-            return null;
         });
 
         assertEquals(SoundSource.ADDITIVE, this.viewModel.getSoundSource());
@@ -462,18 +450,19 @@ class MainViewControllerTest {
         assertEquals(Messages.getString("concertPitch.standard"),
                 knob.getNameFormatter().toString(knob.getValue()));
 
-        HeadlessToolkit.call(() -> {
-            knob.increment();
-            return null;
-        });
+        HeadlessToolkit.run(() -> knob.increment());
         assertEquals(ConcertPitch.ORCHESTRA, this.viewModel.getConcertPitch());
         assertEquals("442 Hz, " + Messages.getString(ConcertPitch.ORCHESTRA.getKey()), knob.getAccessibleHelp());
 
-        HeadlessToolkit.call(() -> {
-            this.viewModel.setConcertPitch(ConcertPitch.BAROQUE);
-            return null;
-        });
+        HeadlessToolkit.run(() -> this.viewModel.setConcertPitch(ConcertPitch.BAROQUE));
         assertEquals(0, knob.getValue());
+    }
+
+    /// Turns the wheel of the sound source by one step and waits for the source to be selected.
+    private void turnToNextSoundSource(final SoundSource expected) throws Exception {
+        final EndlessWheel sources = get("soundSourceWheel");
+        HeadlessToolkit.run(() -> key(sources, KeyCode.UP));
+        waitForSoundSource(expected);
     }
 
     /// Waits for the sound source to follow its display.
@@ -483,6 +472,20 @@ class MainViewControllerTest {
             assertTrue(System.currentTimeMillis() < deadline, "the sound source is not switched");
             Thread.sleep(10);
         }
+    }
+
+    private void assertViewsOfAdditiveSynthesizer() {
+        assertTrue(this.<Node>get("scopeView").isVisible());
+        assertTrue(midiViews().stream().noneMatch(Node::isVisible));
+    }
+
+    private void assertViewsOfMidiDevice() {
+        assertFalse(this.<Node>get("scopeView").isVisible());
+        assertTrue(midiViews().stream().allMatch(Node::isVisible));
+    }
+
+    private List<Node> midiViews() {
+        return List.of(get("noteHistoryView"), get("notationView"), get("midiChannelView"));
     }
 
     private void assertDisplay(final String upperText, final String lowerText) throws Exception {
@@ -503,10 +506,7 @@ class MainViewControllerTest {
     /// Plays a note and waits for a view to show it without being asked to.
     private void assertRedrawn(final Node view, final int note) throws Exception {
         final var before = snapshot(view);
-        HeadlessToolkit.call(() -> {
-            this.viewModel.noteOn(note);
-            return null;
-        });
+        HeadlessToolkit.run(() -> this.viewModel.noteOn(note));
         SynthesizerRendering.render(this.synthesizer, 0.1);
 
         final var deadline = System.currentTimeMillis() + REDRAW_TIME;
@@ -517,10 +517,7 @@ class MainViewControllerTest {
     }
 
     private void setInstrument(final Instrument instrument) throws Exception {
-        HeadlessToolkit.call(() -> {
-            this.viewModel.setInstrument(instrument);
-            return null;
-        });
+        HeadlessToolkit.run(() -> this.viewModel.setInstrument(instrument));
     }
 
     private static Image snapshot(final Node node) throws Exception {
@@ -554,12 +551,11 @@ class MainViewControllerTest {
     /// Sends a mouse event to the lowest white key.
     private void mouse(final EventType<MouseEvent> type, final boolean down) throws Exception {
         final KeyboardView keyboard = get("keyboardView");
-        HeadlessToolkit.call(() -> {
+        HeadlessToolkit.run(() -> {
             final var position = keyboard.localToScene(5, keyboard.getHeight() - 5);
             Event.fireEvent(keyboard, new MouseEvent(type, position.getX(), position.getY(), position.getX(),
                     position.getY(), MouseButton.PRIMARY, 1, false, false, false, false, down, false, false, false,
                     false, true, new PickResult(keyboard, position.getX(), position.getY())));
-            return null;
         });
     }
 

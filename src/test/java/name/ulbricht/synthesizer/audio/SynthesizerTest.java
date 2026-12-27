@@ -136,10 +136,7 @@ class SynthesizerTest {
         assertEquals(2, partialCount());
 
         // At this volume a sine of 440 Hz moves by 0.0122 from one sample to the next, and two overlap
-        final var left = readLeft();
-        for (var index = 1; index < left.length; index++) {
-            assertEquals(left[index - 1], left[index], 0.025, "frame " + index);
-        }
+        assertNoStepAbove(0.025, readLeft());
 
         render(GLIDE_TIME);
         assertEquals(1, partialCount(), "the old note has not faded out");
@@ -147,9 +144,7 @@ class SynthesizerTest {
 
     @Test
     void repeatedNoteTakesItsOwnVoiceWhenAllSound() {
-        for (var index = 0; index < Synthesizer.MAX_VOICES; index++) {
-            noteOn(40 + index);
-        }
+        notesOn(40, Synthesizer.MAX_VOICES);
         render(0.02);
         noteOn(50);
         render(0.02);
@@ -159,9 +154,7 @@ class SynthesizerTest {
 
     @Test
     void newNoteTakesTheQuietestVoiceWhenAllSound() {
-        for (var index = 0; index < Synthesizer.MAX_VOICES; index++) {
-            noteOn(40 + index);
-        }
+        notesOn(40, Synthesizer.MAX_VOICES);
         render(0.02);
 
         // Released and therefore fading, so this is the voice to take
@@ -178,9 +171,7 @@ class SynthesizerTest {
 
     @Test
     void newNoteTakesTheOldestVoiceWhenAllAreEquallyLoud() {
-        for (var index = 0; index < Synthesizer.MAX_VOICES; index++) {
-            noteOn(40 + index);
-        }
+        notesOn(40, Synthesizer.MAX_VOICES);
         render(0.02);
         noteOn(90);
         render(0.02);
@@ -192,9 +183,7 @@ class SynthesizerTest {
 
     @Test
     void notesStartedTogetherDoNotSilenceEachOther() {
-        for (var index = 0; index < Synthesizer.MAX_VOICES - 1; index++) {
-            noteOn(40 + index);
-        }
+        notesOn(40, Synthesizer.MAX_VOICES - 1);
         render(0.02);
 
         // Both arrive in the same block, but only one voice is free
@@ -208,9 +197,7 @@ class SynthesizerTest {
     @Test
     void risingNotesDoNotSilenceEachOther() {
         this.synthesizer.setInstrument(AdditiveInstrument.STRINGS);
-        for (var index = 0; index < Synthesizer.MAX_VOICES - 1; index++) {
-            noteOn(40 + index);
-        }
+        notesOn(40, Synthesizer.MAX_VOICES - 1);
         render(0.2);
 
         // Every note starts long before the one before it has risen to full scale
@@ -268,10 +255,7 @@ class SynthesizerTest {
 
         // At full volume the lowest note moves by 0.0026 from one sample to the next, and the glide adds
         // at most 0.0008. A volume set once per block would jump by up to 0.17 at its edge.
-        final var left = readLeft();
-        for (var index = 1; index < left.length; index++) {
-            assertEquals(left[index - 1], left[index], 0.005, "frame " + index);
-        }
+        assertNoStepAbove(0.005, readLeft());
     }
 
     @Test
@@ -286,9 +270,7 @@ class SynthesizerTest {
         final var right = new float[1000];
         this.synthesizer.getWaveform().read(new float[right.length], right);
         assertTrue(peak(right) > 0.05);
-        for (var index = 1; index < right.length; index++) {
-            assertEquals(right[index - 1], right[index], 0.005, "frame " + index);
-        }
+        assertNoStepAbove(0.005, right);
     }
 
     @Test
@@ -314,9 +296,7 @@ class SynthesizerTest {
     @Test
     void chordIsLimitedInsteadOfWrappingAround() {
         this.synthesizer.setVolume(1);
-        for (var index = 0; index < Synthesizer.MAX_VOICES; index++) {
-            noteOn(Pitch.LOWEST_NOTE + index);
-        }
+        notesOn(Pitch.LOWEST_NOTE, Synthesizer.MAX_VOICES);
         render(GLIDE_TIME);
 
         final var block = new byte[Synthesizer.BLOCK_FRAMES * Synthesizer.BYTES_PER_FRAME];
@@ -341,6 +321,13 @@ class SynthesizerTest {
 
     private void noteOn(final int note) {
         this.synthesizer.noteOn(note, Pitch.toFrequency(note, 440));
+    }
+
+    /// Starts notes that follow each other in semitones.
+    private void notesOn(final int first, final int count) {
+        for (var index = 0; index < count; index++) {
+            noteOn(first + index);
+        }
     }
 
     private void render(final double seconds) {
@@ -388,6 +375,13 @@ class SynthesizerTest {
             peak = Math.max(peak, Math.abs(sample));
         }
         return peak;
+    }
+
+    /// Checks that a signal moves by no more than a limit from one sample to the next.
+    private static void assertNoStepAbove(final double limit, final float[] samples) {
+        for (var index = 1; index < samples.length; index++) {
+            assertEquals(samples[index - 1], samples[index], limit, "frame " + index);
+        }
     }
 
     /// An output line that plays nothing and records how it is used.

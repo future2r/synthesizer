@@ -97,19 +97,29 @@ public final class InstrumentView extends CanvasView {
         graphics.setFill(LABEL_COLOR);
         drawRatios(graphics, width, (BAR_ROW + 1 - NUMBER_BASELINE) * rowHeight, partials);
 
-        final var holdTime = getHoldTime(partials);
         final var timePerColumn = getTimePerColumn(this.instrument);
-        final var x = holdTime / (COLUMNS * timePerColumn) * width;
-        final var turned = x > width * RELEASE_LABEL_TURN;
-        graphics.setTextAlign(turned ? TextAlignment.RIGHT : TextAlignment.LEFT);
+        drawRelease(graphics, getHoldTime(partials) / (COLUMNS * timePerColumn) * width, width, height);
+        drawTimePerColumn(graphics, width, height, timePerColumn);
+    }
+
+    /// Marks the moment the key is released with a dashed line and its label.
+    ///
+    /// @param graphics the graphics to draw on
+    /// @param x        the position of the moment
+    /// @param width    the width of the area
+    /// @param height   the height of the area, of which the line takes the lower half
+    private static void drawRelease(final GraphicsContext graphics, final double x, final double width,
+            final double height) {
+        final var labelAtLeft = x > width * RELEASE_LABEL_TURN;
+        graphics.setTextAlign(labelAtLeft ? TextAlignment.RIGHT : TextAlignment.LEFT);
         graphics.fillText(Messages.getString("view.instrument.release"),
-                turned ? x - RELEASE_LABEL_MARGIN : x + RELEASE_LABEL_MARGIN, height / 2 + RELEASE_LABEL_BASELINE);
+                labelAtLeft ? x - RELEASE_LABEL_MARGIN : x + RELEASE_LABEL_MARGIN,
+                height / 2 + RELEASE_LABEL_BASELINE);
+
         graphics.setStroke(LABEL_COLOR);
         graphics.setLineDashes(DASH_LENGTH);
         strokeVerticalLine(graphics, x, height / 2, height);
         graphics.setLineDashes();
-
-        drawTimePerColumn(graphics, width, height, timePerColumn);
     }
 
     @Override

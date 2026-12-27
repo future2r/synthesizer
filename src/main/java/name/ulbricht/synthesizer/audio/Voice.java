@@ -181,28 +181,9 @@ public final class Voice {
     ///
     /// @return the sample value from -1 to 1
     public double render() {
-        switch (this.stage) {
-            case IDLE -> {
-                return 0;
-            }
-            case ATTACK -> {
-                this.level += this.attackStep;
-                if (this.level >= 1) {
-                    this.level = 1;
-                    this.stage = Stage.HELD;
-                }
-            }
-            case HELD -> {
-                // The amplitude of the note stays where it is, its partials fade on their own
-            }
-            case RELEASE -> {
-                this.level -= this.releaseStep;
-                if (this.level <= 0) {
-                    free();
-                    return 0;
-                }
-            }
-            default -> throw new IllegalStateException("Unknown stage: " + this.stage);
+        advanceLevel();
+        if (this.stage == Stage.IDLE) {
+            return 0;
         }
 
         var value = 0d;
@@ -230,6 +211,29 @@ public final class Voice {
         }
 
         return sample;
+    }
+
+    /// Advances the amplitude of the note by one frame. A note that has faded out frees the voice.
+    private void advanceLevel() {
+        switch (this.stage) {
+            case ATTACK -> {
+                this.level += this.attackStep;
+                if (this.level >= 1) {
+                    this.level = 1;
+                    this.stage = Stage.HELD;
+                }
+            }
+            case RELEASE -> {
+                this.level -= this.releaseStep;
+                if (this.level <= 0) {
+                    free();
+                }
+            }
+            case IDLE, HELD -> {
+                // The amplitude of the note stays where it is, the partials of a held one fade on their own
+            }
+            default -> throw new IllegalStateException("Unknown stage: " + this.stage);
+        }
     }
 
     /// Returns the voice to the pool.
