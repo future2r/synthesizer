@@ -73,13 +73,13 @@ class ReadmeScreenshotTest {
     /// Marks the keys of the chord as pressed, as a mouse would.
     private static void markPressed(final Parent parent) {
         for (final var child : parent.getChildrenUnmodifiable()) {
-            if (child instanceof KeyView key) {
+            if (child instanceof final KeyView key) {
                 for (final var note : CHORD) {
                     if (key.getNote() == note) {
                         key.setActive(true);
                     }
                 }
-            } else if (child instanceof Parent nested) {
+            } else if (child instanceof final Parent nested) {
                 markPressed(nested);
             }
         }
@@ -87,9 +87,9 @@ class ReadmeScreenshotTest {
 
     /// Draws the views now instead of on the next pulse of the scene.
     private static void refreshViews(final Node node) {
-        if (node instanceof CanvasView view) {
+        if (node instanceof final CanvasView view) {
             view.refresh();
-        } else if (node instanceof Parent parent) {
+        } else if (node instanceof final Parent parent) {
             parent.getChildrenUnmodifiable().forEach(ReadmeScreenshotTest::refreshViews);
         }
     }

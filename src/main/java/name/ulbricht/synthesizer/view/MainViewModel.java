@@ -165,7 +165,7 @@ public final class MainViewModel {
     void startMidi() {
         this.started = true;
 
-        if (getSoundSource() instanceof SoundSource.Midi(var output)) {
+        if (getSoundSource() instanceof SoundSource.Midi(final var output)) {
             openMidiOutput(output);
         }
     }
@@ -208,14 +208,14 @@ public final class MainViewModel {
     private void switchSoundSource(final SoundSource oldSource, final SoundSource newSource) {
         this.heldNotes.stream().forEach(note -> noteOff(oldSource, note));
 
-        if (oldSource instanceof SoundSource.Midi(var output)) {
+        if (oldSource instanceof SoundSource.Midi(final var output)) {
             output.close();
         }
 
         this.noteHistory.clear();
         this.midi.set(newSource instanceof SoundSource.Midi);
 
-        if (this.started && newSource instanceof SoundSource.Midi(var output)) {
+        if (this.started && newSource instanceof SoundSource.Midi(final var output)) {
             openMidiOutput(output);
         }
     }

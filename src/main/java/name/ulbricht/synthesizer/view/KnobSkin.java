@@ -41,7 +41,6 @@ final class KnobSkin extends SkinBase<Knob> {
     /// Horizontal distance from the center from which on a tick lies at the side rather than at the top.
     private static final double SIDE = 1;
 
-
     private final Region dial = new Region();
     private final Region pointer = new Region();
     private final List<Line> ticks = new ArrayList<>();
